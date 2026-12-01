@@ -1151,8 +1151,122 @@ HRESULT explorer_QISearch(void* that, LPCQITAB pqit, REFIID riid, void** ppv)
     return hr;
 }
 
+static ptrdiff_t g_offWindowTaskItemBadgeData;
+static int g_iWindowTaskItemGetOverlayIconSlot;
+static HRESULT (STDMETHODCALLTYPE *CWindowTaskItem_GetBadgeDataFunc)(void* _this, IUnknown** ppBadgeData);
+
+static void STDMETHODCALLTYPE CWindowTaskItem_SetBadgeDataHook(void* _this, IUnknown* pBadgeData)
+{
+    IUnknown** ppBadgeData = (IUnknown**)((PBYTE)_this + g_offWindowTaskItemBadgeData);
+    if (*ppBadgeData == pBadgeData)
+        return;
+    if (pBadgeData)
+        pBadgeData->lpVtbl->AddRef(pBadgeData);
+    IUnknown* pOldBadgeData = *ppBadgeData;
+    *ppBadgeData = pBadgeData;
+    if (pOldBadgeData)
+        pOldBadgeData->lpVtbl->Release(pOldBadgeData);
+}
+
+static HRESULT STDMETHODCALLTYPE CWindowTaskItem_GetBadgeDataHook(void* _this, IUnknown** ppBadgeData)
+{
+    HRESULT hr = CWindowTaskItem_GetBadgeDataFunc(_this, ppBadgeData);
+    if (SUCCEEDED(hr) && *ppBadgeData)
+    {
+        typedef HICON (STDMETHODCALLTYPE *GetOverlayIcon_t)(void* _this);
+        GetOverlayIcon_t pfnGetOverlayIcon = (GetOverlayIcon_t)(*(void***)_this)[g_iWindowTaskItemGetOverlayIconSlot];
+        if (pfnGetOverlayIcon(_this))
+        {
+            // The app's overlay icon wins over its badge
+            (*ppBadgeData)->lpVtbl->Release(*ppBadgeData);
+            *ppBadgeData = NULL;
+        }
+    }
+    return hr;
+}
+
+static void Win10TaskbarHooks_PatchEPTaskbarWindowTaskItemBadges(HMODULE hModule)
+{
+#if defined(_M_X64)
+    void** pVtbl = (void**)GetProcAddress(hModule, "??_7CWindowTaskItem@@6BITaskItem@@@");
+    PBYTE pfnSetBadgeData = (PBYTE)GetProcAddress(hModule, "?SetBadgeData@CWindowTaskItem@@UEAAXPEAUIBadgeData@@@Z");
+    PBYTE pfnGetBadgeData = (PBYTE)GetProcAddress(hModule, "?GetBadgeData@CWindowTaskItem@@UEAAJPEAPEAUIBadgeData@@@Z");
+    void* pfnGetOverlayIcon = (void*)GetProcAddress(hModule, "?GetOverlayIcon@CTaskItem@@UEAAPEAUHICON__@@XZ");
+    if (!pVtbl || !pfnSetBadgeData || !pfnGetBadgeData || !pfnGetOverlayIcon)
+    {
+        printf("[TB] CWindowTaskItem badge fix: missing exports\n");
+        return;
+    }
+
+    if (!(pfnSetBadgeData[0] == 0xC3
+        || (pfnSetBadgeData[0] == 0xC2 && pfnSetBadgeData[1] == 0x00 && pfnSetBadgeData[2] == 0x00)))
+    {
+        printf("[TB] CWindowTaskItem badge fix: SetBadgeData() is already implemented\n");
+        return;
+    }
+
+    PBYTE match = (PBYTE)FindPattern(pfnGetBadgeData, 0x40, "\x48\x8B\x89", "xxx");
+    if (!match)
+    {
+        printf("[TB] CWindowTaskItem badge fix: badge data member not found\n");
+        return;
+    }
+    int offBadgeData = *(int*)(match + 3);
+    if (offBadgeData <= 0 || offBadgeData >= 0x1000 || (offBadgeData % sizeof(void*)) != 0)
+    {
+        printf("[TB] CWindowTaskItem badge fix: unexpected badge data member offset 0x%X\n", offBadgeData);
+        return;
+    }
+
+    for (int i = 1; i < 128; i++)
+    {
+        if (pVtbl[i] == (void*)CWindowTaskItem_GetBadgeDataHook)
+            return; // Already patched
+        if (pVtbl[i] != pfnGetBadgeData)
+            continue;
+        if (pVtbl[i - 1] != pfnSetBadgeData)
+            break;
+
+        int iGetOverlayIcon = -1;
+        for (int j = 0; j < i - 1; j++)
+        {
+            if (pVtbl[j] == pfnGetOverlayIcon)
+            {
+                iGetOverlayIcon = j;
+                break;
+            }
+        }
+        if (iGetOverlayIcon == -1)
+        {
+            printf("[TB] CWindowTaskItem badge fix: GetOverlayIcon() slot not found\n");
+            return;
+        }
+
+        g_offWindowTaskItemBadgeData = offBadgeData;
+        g_iWindowTaskItemGetOverlayIconSlot = iGetOverlayIcon;
+        // avoid setting a badge over an overlay icon
+        REPLACE_VTABLE_ENTRY_Helper(pVtbl, i, (void*)CWindowTaskItem_GetBadgeDataHook, (void**)&CWindowTaskItem_GetBadgeDataFunc);
+        if (pVtbl[i] != (void*)CWindowTaskItem_GetBadgeDataHook)
+        {
+            printf("[TB] CWindowTaskItem badge fix: failed to patch GetBadgeData()\n");
+            return;
+        }
+        void* pfnOriginalSetBadgeData = NULL;
+        REPLACE_VTABLE_ENTRY_Helper(pVtbl, i - 1, (void*)CWindowTaskItem_SetBadgeDataHook, &pfnOriginalSetBadgeData);
+        printf("[TB] CWindowTaskItem badge fix: patched ITaskItem slots %d/%d, badge data member at +0x%X, overlay icon slot %d\n",
+            i - 1, i, offBadgeData, iGetOverlayIcon);
+        return;
+    }
+    printf("[TB] CWindowTaskItem badge fix: SetBadgeData() slot not found\n");
+#else
+    // TODO ARM64
+#endif
+}
+
 void Win10TaskbarHooks_PatchEPTaskbarVtables(HMODULE hModule)
 {
+    Win10TaskbarHooks_PatchEPTaskbarWindowTaskItemBadges(hModule);
+
     ITaskGroupVtbl* pTaskGroupVtbl = (ITaskGroupVtbl*)GetProcAddress(hModule, "??_7CTaskGroup@@6BITaskGroup@@@");
     if (pTaskGroupVtbl)
     {
