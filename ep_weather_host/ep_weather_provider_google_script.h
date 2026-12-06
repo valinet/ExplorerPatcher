@@ -31,9 +31,27 @@ function ep_weather_icon() {\n\
     if (!im) { throw new Error('Google weather icon not found; page layout may have changed'); }\n\
     return im;\n\
 }\n\
+async function ep_isWindows11() {\n\
+  if (!navigator.userAgentData) return false;\n\
+  try {\n\
+    const { platformVersion } = await navigator.userAgentData.getHighEntropyValues([\"platformVersion\"]);\n\
+    const majorVersion = parseInt(platformVersion.split(\".\")[0], 10);\n\
+    return majorVersion >= 13;\n\
+  } catch {\n\
+    return false;\n\
+  }\n\
+}\n\
 const ep_style = document.createElement('style');\n\
-ep_style.innerHTML = `.TWVUHb,.TZw1u,.UQt4rd,.VQF4g{width:auto!important}body,html{overflow:hidden}.Ww4FFb,body,html{background:0 0!important}#appbar,#oFNiHe,#slim_appbar,#taw,.KFFQ0c,.Lv2Cle,.SLPe5b.M8OgIe,.YzCcne,.cUnQKe,.oIk2Cb,.v5jHUb,.vk_gbt .Uekwlc>a,.wHYlTd{display:none!important}#sfooter,.AaVjTc,.Fgyi2e.rZj61,.LoygGf,.YNk70c.iFBYke,.rfiSsc.YNk70c{visibility:hidden!important}#wob_gsp{width:649px}div[role=tablist]{display:flex;flex-direction:row;width:100%}#wob_ep_reload{margin-left:auto;color:light-dark(#767676,#efefeccc)}img{-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;-webkit-user-drag:none}#ewzi8b,.Ab33Nc,.Bitxyd,.Ny5xve,.TWVUHb,.TZw1u,.TylWce,.UQt4rd,.VQF4g,.wob-unit{display:inline-flex!important}#ewzi8b,.Ab33Nc,.Bitxyd,.Ny5xve,.TWVUHb,.TylWce,.UQt4rd{flex-direction:row!important}.TZw1u,.VQF4g{flex-direction:row-reverse;float:right}.gNCp2e,.ho95cb{font-size:16px;font-weight:500}.QrNVmd.ZXCv8e,.qGLnBf.CLLaJe{font-size:16px}.wNE31c,.ziSyzb{line-height:10px!important}.ULSxyf{min-height:378px}.ULSxyf #wob_wc:has(.vk_gbt){min-height:610px!important}`;\n\
+const ep_style_mica = document.createElement('style');\n\
+const ep_style_win10 = document.createElement('style');\n\
+ep_style.innerHTML = `.TWVUHb,.TZw1u,.UQt4rd,.VQF4g{width:auto!important}body,html{overflow:hidden}#appbar,#oFNiHe,#slim_appbar,#taw,.KFFQ0c,.Lv2Cle,.SLPe5b.M8OgIe,.YzCcne,.cUnQKe,.oIk2Cb,.v5jHUb,.vk_gbt .Uekwlc>a,.wHYlTd{display:none!important}#sfooter,.AaVjTc,.Fgyi2e.rZj61,.LoygGf,.YNk70c.iFBYke,.rfiSsc.YNk70c{visibility:hidden!important}#wob_gsp{width:649px}div[role=tablist]{display:flex;flex-direction:row;width:100%}#wob_ep_reload{margin-left:auto;color:light-dark(#767676,#efefeccc)}img{-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;-webkit-user-drag:none}#ewzi8b,.Ab33Nc,.Bitxyd,.Ny5xve,.TWVUHb,.TZw1u,.TylWce,.UQt4rd,.VQF4g,.wob-unit{display:inline-flex!important}#ewzi8b,.Ab33Nc,.Bitxyd,.Ny5xve,.TWVUHb,.TylWce,.UQt4rd{flex-direction:row!important}.TZw1u,.VQF4g{flex-direction:row-reverse;float:right}.gNCp2e,.ho95cb{font-size:16px;font-weight:500}.QrNVmd.ZXCv8e,.qGLnBf.CLLaJe{font-size:16px}.wNE31c,.ziSyzb{line-height:10px!important}.ULSxyf{min-height:378px}.ULSxyf #wob_wc:has(.vk_gbt){min-height:610px!important}`;\n\
+ep_style_mica.innerHTML = `body,html,.Ww4FFb{background:transparent!important;background-color:transparent !important;}.wob_ds {background-color: light-dark(#e9e9e9,#484848) !important;}`;\n\
+ep_style_win10.innerHTML = `@media (prefers-color-scheme: dark){body,html,.Ww4FFb {background:rgb(0 0 0)!important;background-color:rgb(0 0 0)!important;}}`;\n\
 document.documentElement.insertBefore(ep_style, document.head);\n\
+ep_isWindows11().then((isWin11) => {\n\
+  if (isWin11) {document.documentElement.insertBefore(ep_style_mica, document.head);}\n\
+  else { document.documentElement.insertBefore(ep_style_win10, document.head);}\n\
+});\n\
 ";
 
 LPCWSTR ep_weather_provider_google_script010 = L"\
