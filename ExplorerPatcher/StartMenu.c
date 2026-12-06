@@ -595,7 +595,20 @@ static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetLocatio
     HWND hwndTray = FindWindowW(L"Shell_TrayWnd", NULL);
     if (hwndTray)
     {
-        *pLocation = (DWORD)SendMessageW(hwndTray, WM_USER + 0x1CA, 5, 0); // -> TrayUI::_HandleTrayPrivateSettingMessage()
+        // Avoid cross-thread deadlock (#5285): background threads (e.g. SignalShellReady /
+        // SettingsMonitor) may hold a windowsudk.shellcommon Bamo CriticalSection while
+        // querying taskbar location. A blocking cross-thread SendMessageW to Shell_TrayWnd
+        // deadlocks if the tray UI thread is waiting on that same lock.
+        DWORD_PTR dwResult = 3;
+        if (GetWindowThreadProcessId(hwndTray, NULL) == GetCurrentThreadId())
+        {
+            dwResult = (DWORD_PTR)SendMessageW(hwndTray, WM_USER + 0x1CA, 5, 0); // -> TrayUI::_HandleTrayPrivateSettingMessage()
+        }
+        else if (!SendMessageTimeoutW(hwndTray, WM_USER + 0x1CA, 5, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 100, &dwResult))
+        {
+            dwResult = 3; // Bottom fallback on timeout/hung tray thread
+        }
+        *pLocation = (DWORD)dwResult;
     }
     else
     {

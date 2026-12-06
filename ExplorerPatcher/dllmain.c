@@ -10932,6 +10932,36 @@ HMODULE PrepareAlternateTaskbarImplementation(symbols_addr* symbols_PTRS, BOOL* 
     wprintf(L"[TB] Using '%s'\n", pszTaskbarDll);
     return hMyTaskbar;
 }
+
+// {BCBB9860-C012-4AD7-A938-6E337AE6ABA5} CLSID_NowPlayingSessionManager
+// On Windows 11 26H2 (e.g. build 26300+), ep_taskbar invokes CoCreateInstance for
+// CLSID_NowPlayingSessionManager synchronously on the Shell_TrayWnd STA UI thread
+// (CTaskBand::_HandlePresentedWindowChanged -> _SendNowPlayingSessionManagerButtonReady)
+// whenever an Immersive/UWP window (such as Windows Settings) is presented.
+// When the out-of-proc LocalService (NPSMSvc) is degraded or unresponsive, the RPC/DCOM
+// activation blocks indefinitely inside combase!CoWaitForMultipleHandles, freezing explorer.exe.
+static const CLSID CLSID_NowPlayingSessionManager_EP =
+    { 0xBCBB9860, 0xC012, 0x4AD7, { 0xA9, 0x38, 0x6E, 0x33, 0x7A, 0xE6, 0xAB, 0xA5 } };
+
+// IAT hook scoped strictly to ep_taskbar.*.dll: short-circuits NowPlayingSessionManager
+// activation with REGDB_E_CLASSNOTREG so the taskbar UI thread never blocks on NPSMSvc,
+// while forwarding all other COM activations transparently.
+static HRESULT WINAPI ep_taskbar_CoCreateInstanceHook(
+    REFCLSID rclsid,
+    LPUNKNOWN pUnkOuter,
+    DWORD dwClsContext,
+    REFIID riid,
+    LPVOID* ppv
+)
+{
+    if (rclsid && IsEqualCLSID(rclsid, &CLSID_NowPlayingSessionManager_EP))
+    {
+        if (ppv)
+            *ppv = NULL;
+        return REGDB_E_CLASSNOTREG;
+    }
+    return CoCreateInstance(rclsid, pUnkOuter, dwClsContext, riid, ppv);
+}
 #endif
 #pragma endregion
 
@@ -11701,6 +11731,11 @@ DWORD Inject(BOOL bIsExplorer)
         VnPatchIAT(hMyTaskbar, "user32.dll", MAKEINTRESOURCEA(2005), explorer_SetChildWindowNoActivateHook);
 
         VnPatchIAT(hMyTaskbar, "uxtheme.dll", MAKEINTRESOURCEA(126), PeopleBand_DrawTextWithGlowHook);
+
+        // Prevent ep_taskbar UI thread hang on degraded NPSMSvc during UWP window presentation
+        // Patch both ole32.dll (ep_taskbar.ge.dll) and the COM api-set (fallback for other variants)
+        VnPatchIAT(hMyTaskbar, "ole32.dll", "CoCreateInstance", ep_taskbar_CoCreateInstanceHook);
+        VnPatchIAT(hMyTaskbar, "api-ms-win-core-com-l1-1-0.dll", "CoCreateInstance", ep_taskbar_CoCreateInstanceHook);
 
         Win10TaskbarHooks_PatchEPTaskbarVtables(hMyTaskbar);
     }
