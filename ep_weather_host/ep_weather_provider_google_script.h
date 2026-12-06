@@ -117,7 +117,7 @@ if (ep_reloadhtmlTarget) {ep_reloadhtmlTarget.insertAdjacentHTML(\"afterend\", e
 window.addEventListener('dragstart', (e) => e.preventDefault());\n\
 window.scrollTo(0, 0);\n\
 window.addEventListener(\"blur\",()=>{document.querySelector(\"#wob_temp:nth-child(1)\")?.click(),document.querySelector(\".wob_df:nth-child(1)\")?.click(),setTimeout(()=>{document.querySelector(\".wob_t.wob_gs_l0:nth-child(1)\")?.dispatchEvent(new MouseEvent(\"click\",{bubbles:!0,cancelable:!0,view:window}))},100)});\n\
-function getSig(selector = '.wob_t[data-url]') {\n\
+function ep_getSig(selector = '.wob_t[data-url]') {\n\
     const element = document.querySelector(selector);\n\
     if (!element || !element.dataset.url) return;\n\
     try {\n\
@@ -127,8 +127,8 @@ function getSig(selector = '.wob_t[data-url]') {\n\
         return;\n\
     }\n\
 }\n\
-async function fixThemeMismatch() {\n\
-    const sig = getSig();\n\
+async function ep_fixThemeMismatch() {\n\
+    const sig = ep_getSig();\n\
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;\n\
 	const darkMeta = document.head?.querySelector('meta[name=\"color-scheme\"][content=\"dark light\"]');\n\
 	if (!sig) return;\n\
@@ -150,7 +150,7 @@ async function fixThemeMismatch() {\n\
 		return;\n\
     }\n\
 }\n\
-fixThemeMismatch();\n\
+ep_fixThemeMismatch();\n\
 function ep_weather_utf8ToHex(str) {\n\
   return Array.from(str).map(c => \n\
     c.charCodeAt(0) < 128 ? c.charCodeAt(0).toString(16) : \n\
