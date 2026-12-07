@@ -4279,7 +4279,7 @@ SIZE WINAPI PeopleButton_CalculateMinimumSizeHook(void* _this, SIZE* pSz)
             HRESULT hr = epw->lpVtbl->IsInitialized(epw, &bIsInitialized);
             if (SUCCEEDED(hr))
             {
-                int rt = MulDiv(48, pSz->cy, 60);
+                int rt = MulDiv(48, pSz->cy, 70);
                 if (!bIsInitialized)
                 {
                     epw->lpVtbl->SetTerm(epw, MAX_PATH * sizeof(WCHAR), wszWeatherTerm);
@@ -4566,6 +4566,7 @@ HRESULT STDAPICALLTYPE PeopleBand_DrawTextWithGlowHook(
                     SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(NONCLIENTMETRICS), &ncm, 0, dpiX);
                     logFont = ncm.lfCaptionFont;
                     logFont.lfWeight = FW_NORMAL;
+					logFont.lfHeight = -14 * (dpiX / 96.0);
                     logFont2 = ncm.lfCaptionFont;
                     logFont2.lfWeight = FW_NORMAL;
                     logFont2.lfHeight += 1;
@@ -4636,7 +4637,7 @@ HRESULT STDAPICALLTYPE PeopleBand_DrawTextWithGlowHook(
                                 DWORD dwTextFlags = DT_SINGLELINE | DT_HIDEPREFIX;
 
                                 WCHAR wszText1[MAX_PATH];
-                                swprintf_s(wszText1, MAX_PATH, L"%s%s %s", bIsThemeActive ? L"" : L" ", epw_wszTemperature, dwWeatherTemperatureUnit == EP_WEATHER_TUNIT_FAHRENHEIT ? L"\u00B0F" : L"\u00B0C");// epw_wszUnit);
+                                swprintf_s(wszText1, MAX_PATH, L"%s%s%s", bIsThemeActive ? L"" : L" ", epw_wszTemperature, dwWeatherTemperatureUnit == EP_WEATHER_TUNIT_FAHRENHEIT ? L"\u00B0F" : L"\u00B0C");// epw_wszUnit);
                                 RECT rcText1;
                                 SetRect(&rcText1, 0, 0, prc->right, dwWeatherSplit ? (prc->bottom / 2) : prc->bottom);
                                 DrawTextW(hDC, wszText1, -1, &rcText1, dwTextFlags | DT_CALCRECT | (dwWeatherSplit ? DT_BOTTOM : DT_VCENTER));
