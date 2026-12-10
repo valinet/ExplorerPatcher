@@ -203,6 +203,20 @@ function ep_weather_getData(image, w, h, ch) {\n\
   const canvas = ep_weather_drawImageToCanvas(image, w, h);\n\
   const ctx = canvas.getContext('2d');\n\
   \n\
+  if (document.querySelector('#wob_wc .vk_gbt')) {\n\
+        const fontSize = Math.max(14, Math.floor(canvas.height * 0.55));\n\
+        ctx.font = `bold ${fontSize}px Arial, sans-serif`;\n\
+        ctx.textAlign = 'right';\n\
+        ctx.textBaseline = 'bottom';\n\
+        const x = canvas.width - 1;\n\
+        const y = canvas.height - 1;\n\
+        ctx.lineWidth = 2;\n\
+        ctx.strokeStyle = 'white';\n\
+        ctx.strokeText('!', x, y);\n\
+        ctx.fillStyle = 'red';\n\
+        ctx.fillText('!', x, y);\n\
+    }\n\
+	\n\
   let result = [];\n\
   for (let y = 0; y < canvas.height; y++) {\n\
     for (let x = 0; x < canvas.width; x++) {\n\
