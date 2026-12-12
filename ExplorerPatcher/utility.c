@@ -412,7 +412,7 @@ void GetPropertiesMenuItemText(WCHAR* buffer, UINT cchBuffer, BOOL bNoMenuAccele
     // CJK menu text cannot carry a mnemonic on its first character (for
     // example, the Japanese text for "Properties"), so append the access
     // key in parentheses instead, as Windows does for "Properties" in
-    // these languages.
+    // these languages; R is the access key Windows uses for it there.
     WCHAR c = buffer[0];
     BOOL bCJK =
         (c >= 0x1100 && c <= 0x11FF) || // Hangul Jamo
