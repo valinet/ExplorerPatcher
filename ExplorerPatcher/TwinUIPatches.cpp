@@ -725,25 +725,7 @@ DWORD ShowLauncherTipContextMenu(LPVOID lpParams)
     }
 
     TCHAR buffer[260];
-    LoadStringW(GetModuleHandleW(L"ExplorerFrame.dll"), 50222, buffer + (bNoMenuAccelerator ? 0 : 1), 260);
-    if (!bNoMenuAccelerator)
-    {
-        buffer[0] = L'&';
-    }
-    wchar_t* p = wcschr(buffer, L'(');
-    if (p)
-    {
-        p--;
-        if (*p == L' ')
-        {
-            *p = 0;
-        }
-        else
-        {
-            p++;
-            *p = 0;
-        }
-    }
+    GetPropertiesMenuItemText(buffer, ARRAYSIZE(buffer), bNoMenuAccelerator);
 
     BOOL bCreatedMenu = FALSE;
     MENUITEMINFOW menuInfo;

@@ -1704,25 +1704,7 @@ HMENU explorer_LoadMenuW(HINSTANCE hInstance, LPCWSTR lpMenuName)
         if (hSubMenu)
         {
             TCHAR buffer[260];
-            LoadStringW(GetModuleHandleW(L"ExplorerFrame.dll"), 50222, buffer + (bNoMenuAccelerator ? 0 : 1), 260);
-            if (!bNoMenuAccelerator)
-            {
-                buffer[0] = L'&';
-            }
-            wchar_t* p = wcschr(buffer, L'(');
-            if (p)
-            {
-                p--;
-                if (*p == L' ')
-                {
-                    *p = 0;
-                }
-                else
-                {
-                    p++;
-                    *p = 0;
-                }
-            }
+            GetPropertiesMenuItemText(buffer, ARRAYSIZE(buffer), bNoMenuAccelerator);
             MENUITEMINFOW menuInfo;
             ZeroMemory(&menuInfo, sizeof(MENUITEMINFOW));
             menuInfo.cbSize = sizeof(MENUITEMINFOW);
@@ -2153,25 +2135,7 @@ INT64 Shell_TrayWndSubclassProc(
                 DeleteMenu(hSubMenu, 0, MF_BYPOSITION); // Separator
 
                 TCHAR buffer[260];
-                LoadStringW(GetModuleHandleW(L"ExplorerFrame.dll"), 50222, buffer + (bNoMenuAccelerator ? 0 : 1), 260);
-                if (!bNoMenuAccelerator)
-                {
-                    buffer[0] = L'&';
-                }
-                wchar_t* p = wcschr(buffer, L'(');
-                if (p)
-                {
-                    p--;
-                    if (*p == L' ')
-                    {
-                        *p = 0;
-                    }
-                    else
-                    {
-                        p++;
-                        *p = 0;
-                    }
-                }
+                GetPropertiesMenuItemText(buffer, ARRAYSIZE(buffer), bNoMenuAccelerator);
                 MENUITEMINFOW menuInfo;
                 ZeroMemory(&menuInfo, sizeof(MENUITEMINFOW));
                 menuInfo.cbSize = sizeof(MENUITEMINFOW);

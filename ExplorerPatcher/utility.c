@@ -383,6 +383,57 @@ void GetHardcodedHash(LPCWSTR wszPath, LPSTR hash, DWORD dwHash)
     CloseHandle(hFile);
 }
 
+void GetPropertiesMenuItemText(WCHAR* buffer, UINT cchBuffer, BOOL bNoMenuAccelerator)
+{
+    if (!buffer || !cchBuffer)
+    {
+        return;
+    }
+    buffer[0] = 0;
+    // ExplorerFrame.dll string 50222 is "Properties (Alt+Enter)" in English;
+    // the parenthetical part is a shortcut hint, not part of the menu text.
+    LoadStringW(GetModuleHandleW(L"ExplorerFrame.dll"), 50222, buffer, cchBuffer);
+    WCHAR* p = wcschr(buffer, L'(');
+    if (p && p > buffer)
+    {
+        if (p[-1] == L' ')
+        {
+            p[-1] = 0;
+        }
+        else
+        {
+            *p = 0;
+        }
+    }
+    if (bNoMenuAccelerator || !buffer[0] || wcschr(buffer, L'&'))
+    {
+        return;
+    }
+    // CJK menu text cannot carry a mnemonic on its first character (for
+    // example, the Japanese text for "Properties"), so append the access
+    // key in parentheses instead, as Windows does for "Properties" in
+    // these languages; R is the access key Windows uses for it there.
+    WCHAR c = buffer[0];
+    BOOL bCJK =
+        (c >= 0x1100 && c <= 0x11FF) || // Hangul Jamo
+        (c >= 0x2E80 && c <= 0x31EF) || // CJK radicals, kana, bopomofo, hangul compatibility jamo
+        (c >= 0x3400 && c <= 0x4DBF) || // CJK Unified Ideographs Extension A
+        (c >= 0x4E00 && c <= 0x9FFF) || // CJK Unified Ideographs
+        (c >= 0xA960 && c <= 0xA97F) || // Hangul Jamo Extended-A
+        (c >= 0xAC00 && c <= 0xD7AF) || // Hangul Syllables
+        (c >= 0xF900 && c <= 0xFAFF) || // CJK Compatibility Ideographs
+        (c >= 0xFF66 && c <= 0xFF9D);   // Halfwidth katakana
+    if (bCJK)
+    {
+        wcscat_s(buffer, cchBuffer, L"(&R)");
+    }
+    else if (wcslen(buffer) + 2 <= cchBuffer)
+    {
+        memmove(buffer + 1, buffer, (wcslen(buffer) + 1) * sizeof(WCHAR));
+        buffer[0] = L'&';
+    }
+}
+
 void LaunchPropertiesGUI(HMODULE hModule)
 {
     //CreateThread(0, 0, ZZGUI, 0, 0, 0);

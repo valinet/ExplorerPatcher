@@ -306,6 +306,8 @@ int ComputeFileHash2(HMODULE hModule, LPCWSTR filename, LPSTR hash, DWORD dwHash
 
 void GetHardcodedHash(LPCWSTR wszPath, LPSTR hash, DWORD dwHash);
 
+void GetPropertiesMenuItemText(WCHAR* buffer, UINT cchBuffer, BOOL bNoMenuAccelerator);
+
 void LaunchPropertiesGUI(HMODULE hModule);
 
 BOOL SystemShutdown(BOOL reboot);
