@@ -569,37 +569,56 @@ static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetSize(
     return 0;
 }
 
+// Last edge read on the Shell_TrayWnd thread. -1 until that has happened.
+static LONG s_lLastTaskbarLocation = -1;
+
+static DWORD TaskbarLocationFromStuckRects(void)
+{
+    TVSD srd;
+    DWORD cbData = sizeof(srd);
+    ZeroMemory(&srd, sizeof(srd));
+    if (RegGetValueW(
+        HKEY_CURRENT_USER,
+        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRectsLegacy",
+        L"Settings",
+        RRF_RT_REG_BINARY,
+        NULL,
+        &srd,
+        &cbData) == ERROR_SUCCESS
+        && cbData == sizeof(srd)
+        && srd.dwSize == sizeof(srd)
+        && srd.lSignature == -2)
+    {
+        return srd.uStuckPlace;
+    }
+    return 3; // Bottom
+}
+
 static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetLocation(
     void* instanceof_WindowsUdk_UI_Shell_ITaskbarSettings,
     DWORD* pLocation // Left Top Right Bottom
 )
 {
-    /*TVSD srd;
-    DWORD cbData = sizeof(TVSD);
-    RegGetValueW(
-        HKEY_CURRENT_USER,
-        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRectsLegacy",
-        L"Settings",
-        REG_BINARY,
-        NULL,
-        &srd,
-        &cbData);
-    if (cbData == sizeof(TVSD) && srd.dwSize == sizeof(TVSD) && srd.lSignature == -2)
-    {
-        *pLocation = srd.uStuckPlace;
-    }
-    else
-    {
-        *pLocation = 3; // Bottom
-    }*/
     HWND hwndTray = FindWindowW(L"Shell_TrayWnd", NULL);
-    if (hwndTray)
+    if (hwndTray && GetWindowThreadProcessId(hwndTray, NULL) == GetCurrentThreadId())
     {
-        *pLocation = (DWORD)SendMessageW(hwndTray, WM_USER + 0x1CA, 5, 0); // -> TrayUI::_HandleTrayPrivateSettingMessage()
+        // -> TrayUI::_HandleTrayPrivateSettingMessage()
+        DWORD dwLocation = (DWORD)SendMessageW(hwndTray, WM_USER + 0x1CA, 5, 0);
+        InterlockedExchange(&s_lLastTaskbarLocation, (LONG)dwLocation);
+        *pLocation = dwLocation;
+        return 0;
+    }
+
+    // windowsudk calls this while holding the Bamo connection lock. A cross-thread
+    // SendMessage deadlocks if the tray thread is waiting to enter that lock.
+    LONG lCached = InterlockedCompareExchange(&s_lLastTaskbarLocation, -1, -1);
+    if (lCached >= 0)
+    {
+        *pLocation = (DWORD)lCached;
     }
     else
     {
-        *pLocation = 3; // Bottom
+        *pLocation = TaskbarLocationFromStuckRects();
     }
     return 0;
 }
