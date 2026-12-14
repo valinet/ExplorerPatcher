@@ -204,7 +204,7 @@ function ep_weather_getData(image, w, h, ch) {\n\
   const ctx = canvas.getContext('2d');\n\
   \n\
   if (document.querySelector('#wob_wc .vk_gbt')) {\n\
-        const fontSize = Math.max(14, Math.floor(canvas.height * 0.55));\n\
+        const fontSize = Math.max(14, Math.floor(canvas.height * 0.7));\n\
         ctx.font = `bold ${fontSize}px Arial, sans-serif`;\n\
         ctx.textAlign = 'right';\n\
         ctx.textBaseline = 'bottom';\n\
