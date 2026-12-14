@@ -1171,6 +1171,30 @@ void Win10TaskbarHooks_PatchEPTaskbarVtables(HMODULE hModule)
 
 #pragma region "Show Start in correct location according to TaskbarAl"
 #if WITH_MAIN_PATCHER
+// Returned by Shell_TrayWndSubclassProc for EP_UpdateStartMenuPositioning.
+// DefSubclassProc returns 0 for an unknown registered message.
+#define EP_UPDATESTARTMENUPOSITIONING_HANDLED 1
+
+static CRITICAL_SECTION lock_startMenuPositioning;
+static INIT_ONCE once_startMenuPositioning = INIT_ONCE_STATIC_INIT;
+static LONG lStartMenuPositioningThread;
+
+static BOOL CALLBACK StartMenuPositioning_InitLock(PINIT_ONCE InitOnce, PVOID Parameter, PVOID* Context)
+{
+    InitializeCriticalSection(&lock_startMenuPositioning);
+    return TRUE;
+}
+
+static UINT UpdateStartMenuPositioning_Message(void)
+{
+    static UINT s_uMsg;
+    if (!s_uMsg)
+    {
+        s_uMsg = RegisterWindowMessageW(L"EP_UpdateStartMenuPositioning_" _T(EP_CLSID));
+    }
+    return s_uMsg;
+}
+
 void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoInitialize)
 {
     BOOL bShouldInitialize = LOWORD(loIsShouldInitializeArray_hiIsShouldRoInitialize);
@@ -1180,6 +1204,39 @@ void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoIni
     {
         return;
     }
+
+    // ReportMonitor* calls back into ITaskbarSettings::GetLocation while holding
+    // the windowsudk Bamo connection lock, and GetLocation sends WM_USER+0x1CA
+    // to Shell_TrayWnd. Doing that from any thread but the tray thread deadlocks
+    // when the tray thread is itself inside ReportMonitor* (0x5C3 / WM_DISPLAYCHANGE
+    // at logon). Marshal onto that thread first, before taking our lock.
+    HWND hShell_TrayWnd = FindWindowW(L"Shell_TrayWnd", NULL);
+    UINT uMsgPositioning = UpdateStartMenuPositioning_Message();
+    DWORD dwSelf = GetCurrentThreadId();
+    if (uMsgPositioning && hShell_TrayWnd && GetWindowThreadProcessId(hShell_TrayWnd, NULL) != dwSelf)
+    {
+        LRESULT lHandled = SendMessageW(hShell_TrayWnd, uMsgPositioning, bShouldInitialize ? 1 : 0, 0);
+        if (lHandled == EP_UPDATESTARTMENUPOSITIONING_HANDLED)
+        {
+            return;
+        }
+    }
+
+    // Same-thread reentry (a sent message was pumped from inside ReportMonitor*).
+    // The critical section is recursive, so defer until the outer call returns
+    // to the tray message loop instead of nesting another remove/add.
+    if ((DWORD)InterlockedCompareExchange(&lStartMenuPositioningThread, 0, 0) == dwSelf)
+    {
+        if (uMsgPositioning && hShell_TrayWnd)
+        {
+            PostMessageW(hShell_TrayWnd, uMsgPositioning, bShouldInitialize ? 1 : 0, 0);
+        }
+        return;
+    }
+
+    InitOnceExecuteOnce(&once_startMenuPositioning, StartMenuPositioning_InitLock, NULL, NULL);
+    EnterCriticalSection(&lock_startMenuPositioning);
+    InterlockedExchange(&lStartMenuPositioningThread, (LONG)dwSelf);
 
     DWORD dwPosCurrent = GetStartMenuPosition(SHRegGetValueFromHKCUHKLMFunc);
     if (bShouldInitialize || InterlockedAdd(&dwTaskbarAl, 0) != dwPosCurrent)
@@ -1221,6 +1278,9 @@ void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoIni
             }
         }
     }
+
+    InterlockedExchange(&lStartMenuPositioningThread, 0);
+    LeaveCriticalSection(&lock_startMenuPositioning);
 }
 
 __declspec(dllexport) unsigned __int64 FindTaskbarLayoutTokenByHMONITOR(HMONITOR hMonitor)
@@ -2089,6 +2149,17 @@ INT64 Shell_TrayWndSubclassProc(
             }
             break;
         }
+    }
+
+    if (uMsg >= 0xC000 && uMsg == UpdateStartMenuPositioning_Message())
+    {
+        if (bIsPrimaryTaskbar)
+        {
+            // This thread already initialized WinRT. RO_INIT_MULTITHREADED here
+            // returns RPC_E_CHANGED_MODE and the update would be skipped.
+            UpdateStartMenuPositioning(MAKELPARAM(wParam, FALSE));
+        }
+        return EP_UPDATESTARTMENUPOSITIONING_HANDLED;
     }
 
     if (uMsg >= 0xC000 && uMsg <= 0xFFFF && uMsg == RegisterWindowMessageW(L"Windows11ContextMenu_" _T(EP_CLSID)))
