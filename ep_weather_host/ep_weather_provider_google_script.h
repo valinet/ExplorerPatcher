@@ -48,6 +48,26 @@ ep_style_mica.innerHTML = `.wob_ds {background-color: light-dark(#e9e9e9,#484848
 document.documentElement.insertBefore(ep_style, document.head);\n\
 ep_isWindows11().then((isWin11) => {if (isWin11) {document.documentElement.insertBefore(ep_style_mica, document.head);}\n\
 });\n\
+function ep_align_card() {\n\
+  try {\n\
+    if (document.documentElement.getAttribute('dir') === 'rtl') return;\n\
+    const card = document.querySelector('#wob_wc');\n\
+    const ref = document.querySelector('#wob_gsp') || document.querySelector('#wob_wc div[role=tablist]');\n\
+    if (!card || !ref) return;\n\
+    card.style.left = '0px';\n\
+    card.style.width = '';\n\
+    const dx = Math.round(205 - ref.getBoundingClientRect().left);\n\
+    if (Math.abs(dx) < 2) { card.style.left = ''; return; }\n\
+    card.style.position = 'relative';\n\
+    card.style.boxSizing = 'border-box';\n\
+    card.style.left = dx + 'px';\n\
+    const w = Math.round(853 - card.getBoundingClientRect().left);\n\
+    if (w > 300) { card.style.width = w + 'px'; }\n\
+  } catch (e) {}\n\
+}\n\
+ep_align_card();\n\
+setTimeout(ep_align_card, 300);\n\
+setTimeout(ep_align_card, 1500);\n\
 ";
 
 LPCWSTR ep_weather_provider_google_script010 = L"\
