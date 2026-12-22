@@ -110,7 +110,7 @@ for (const element of document.querySelectorAll('.wob_dfc [id^=\"dimg_\"]')){ re
 var observer = new MutationObserver((changes) => {\n\
   changes.forEach(change => {\n\
       if(change.attributeName.includes('src') && (ep_weather_icon().src.includes('gstatic.com') || ep_weather_icon().src.includes('data:image/svg+xml;base64,'))){\n\
-        replaceImage(ep_weather_icon(), 1); }\n\
+        replaceImage(ep_weather_icon());}\n\
   });\n\
 });\n\
 observer.observe(ep_weather_icon(), {attributes : true});\n\
