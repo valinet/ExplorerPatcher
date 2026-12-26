@@ -59,6 +59,13 @@
 [HKEY_CURRENT_USER\Software\ExplorerPatcher]
 ;b %R:1026%
 ;"Virtualized_{D17F1E1A-5919-4427-8F89-A1A8503CA3EB}_AutoHideTaskbar"=dword:00000000
+;s Taskbar_OpenFileLocationSection !IsOldTaskbar
+[HKEY_CURRENT_USER\Software\ExplorerPatcher]
+;b %R:1049%
+"TaskbarOpenFileLocation"=dword:00000001
+;b %R:1050%
+"TaskbarOpenFileLocationUseArke"=dword:00000000
+;g Taskbar_OpenFileLocationSection
 ;s Taskbar_Windows10Section IsOldTaskbar
 [HKEY_CURRENT_USER\Software\ExplorerPatcher]
 ;c 2 %R:1027% *
