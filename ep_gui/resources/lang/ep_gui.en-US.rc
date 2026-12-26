@@ -85,6 +85,8 @@ BEGIN
     IDS_TB_ICONSIZE_1           "Small"
     IDS_TB_ICONSIZE_0           "Large (default)"
     IDS_TB_ALTIMPL_NOTICE       "Important notice regarding ExplorerPatcher's taskbar implementation (online)"
+    IDS_TB_OPENFILELOCATION     "Show ""Open file location"" in the taskbar app context menu"
+    IDS_TB_OPENFILELOCATION_ARKE "Open with Arke file manager"
 
     IDS_TRAY                    "System tray"
 

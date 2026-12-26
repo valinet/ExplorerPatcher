@@ -11104,6 +11104,8 @@ BOOL STDAPICALLTYPE explorer_SHCreateThread(
 #pragma endregion
 
 
+void TaskbarOpenFileLocation_Init(void* funchook);
+
 DWORD Inject(BOOL bIsExplorer)
 {
 #if defined(DEBUG) | defined(_DEBUG)
@@ -11926,6 +11928,11 @@ DWORD Inject(BOOL bIsExplorer)
     if (AreLogonLogoffShutdownSoundsEnabled())
     {
         HookLogonSound();
+    }
+
+    if (IsWindows11() && !bOldTaskbar)
+    {
+        TaskbarOpenFileLocation_Init((void*)funchook);
     }
 
     rv = funchook_install(funchook, 0);
@@ -13731,6 +13738,7 @@ DWORD InjectStartMenu()
 }
 
 void InjectShellExperienceHost();
+void TaskbarJumpViewUI_Init();
 
 #if WITH_MAIN_PATCHER
 bool IsUserOOBE()
@@ -14046,6 +14054,7 @@ HRESULT EntryPoint(DWORD dwMethod)
         bInstanced = TRUE;
 #if WITH_MAIN_PATCHER
         InjectShellExperienceHost();
+        TaskbarJumpViewUI_Init();
         if (IsXamlSoundsEnabled())
         {
             HMODULE hWindowsUIXaml = LoadLibraryW(L"Windows.UI.Xaml.dll");
@@ -14100,6 +14109,17 @@ HRESULT WINAPI _DllGetClassObject(
     return EntryPoint(DLL_INJECTION_METHOD_COM);
 }
 
+// ShellExperienceHost loads our injected dxgi.dll at startup, but it may not call
+// CreateDXGIFactory1 (which normally triggers EntryPoint), so kick EntryPoint from
+// the ShellExperienceHost process explicitly. EntryPoint is guarded by bInstanced.
+static DWORD WINAPI ShellExperienceHostBootstrapThread(LPVOID lpParam)
+{
+    UNREFERENCED_PARAMETER(lpParam);
+    Sleep(50);
+    EntryPoint(DLL_INJECTION_METHOD_CreateDXGIFactory1);
+    return 0;
+}
+
 BOOL WINAPI DllMain(
     _In_ HINSTANCE hinstDLL,
     _In_ DWORD     fdwReason,
@@ -14111,6 +14131,21 @@ BOOL WINAPI DllMain(
     case DLL_PROCESS_ATTACH:
         DisableThreadLibraryCalls(hinstDLL);
         hModule = hinstDLL;
+        {
+            WCHAR dllFullPath[MAX_PATH] = { 0 };
+            WCHAR exeFullPath[MAX_PATH] = { 0 };
+            GetModuleFileNameW(hinstDLL, dllFullPath, ARRAYSIZE(dllFullPath));
+            GetModuleFileNameW(NULL, exeFullPath, ARRAYSIZE(exeFullPath));
+            if (StrStrIW(dllFullPath, L"\\SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\dxgi.dll") != NULL &&
+                StrStrIW(exeFullPath, L"\\SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\ShellExperienceHost.exe") != NULL)
+            {
+                HANDLE hThread = CreateThread(NULL, 0, ShellExperienceHostBootstrapThread, NULL, 0, NULL);
+                if (hThread)
+                {
+                    CloseHandle(hThread);
+                }
+            }
+        }
         break;
     case DLL_THREAD_ATTACH:
         break;
