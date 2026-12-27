@@ -31,6 +31,13 @@ function ep_weather_icon() {\n\
     if (!im) { throw new Error('Google weather icon not found; page layout may have changed'); }\n\
     return im;\n\
 }\n\
+function ep_get_hash(str) {\n\
+    var hash = 5381;\n\
+    for (var i = 0; i < str.length; i++) {\n\
+        hash = ((hash << 5) + hash) + str.charCodeAt(i);\n\
+    }\n\
+    return (hash >>> 0).toString(16); \n\
+}\n\
 async function ep_isWindows11() {\n\
   if (!navigator.userAgentData) return false;\n\
   try {\n\
@@ -43,7 +50,7 @@ async function ep_isWindows11() {\n\
 }\n\
 const ep_style = document.createElement('style');\n\
 const ep_style_mica = document.createElement('style');\n\
-ep_style.innerHTML = `.TWVUHb,.TZw1u,.UQt4rd,.VQF4g{width:auto!important}body,html{overflow:hidden}.Ww4FFb,body,html{background:0 0!important}#appbar,#oFNiHe,#slim_appbar,#taw,.KFFQ0c,.Lv2Cle,.SLPe5b.M8OgIe,.YzCcne,.cUnQKe,.oIk2Cb,.v5jHUb,.vk_gbt .Uekwlc>a,.wHYlTd{display:none!important}#sfooter,.AaVjTc,.Fgyi2e.rZj61,.LoygGf,.YNk70c.iFBYke,.rfiSsc.YNk70c{visibility:hidden!important}#wob_gsp{width:649px}div[role=tablist]{display:flex;flex-direction:row;width:100%}#wob_ep_reload{margin-left:auto;color:light-dark(#767676,#efefeccc)}img{-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;-webkit-user-drag:none}#ewzi8b,.Ab33Nc,.Bitxyd,.Ny5xve,.TWVUHb,.TZw1u,.TylWce,.UQt4rd,.VQF4g,.wob-unit{display:inline-flex!important}#ewzi8b,.Ab33Nc,.Bitxyd,.Ny5xve,.TWVUHb,.TylWce,.UQt4rd{flex-direction:row!important}.TZw1u,.VQF4g{flex-direction:row-reverse;float:right}.gNCp2e,.ho95cb{font-size:16px;font-weight:500}.QrNVmd.ZXCv8e,.qGLnBf.CLLaJe{font-size:16px}.wNE31c,.ziSyzb{line-height:10px!important}.ULSxyf{min-height:378px}.ULSxyf #wob_wc:has(.vk_gbt){min-height:610px!important}`;\n\
+ep_style.innerHTML = `.TWVUHb,.TZw1u,.UQt4rd,.VQF4g{width:auto!important}body,html{overflow:hidden}.Ww4FFb,body,html{background:0 0!important}#appbar,#oFNiHe,#slim_appbar,#taw,.KFFQ0c,.Lv2Cle,.SLPe5b.M8OgIe,.YzCcne,.cUnQKe,.oIk2Cb,.v5jHUb,.vk_gbt .Uekwlc>a,.wHYlTd,[jsuid=EkOrAf_9]{display:none!important}#sfooter,.AaVjTc,.Fgyi2e.rZj61,.LoygGf,.YNk70c.iFBYke,.rfiSsc.YNk70c{visibility:hidden!important}div[role=tablist]{display:flex;flex-direction:row;width:100%}#wob_ep_reload{margin-left:auto;color:light-dark(#767676,#efefeccc)}*{user-select:none;-webkit-user-select:none}#ewzi8b,.Ab33Nc,.Bitxyd,.Ny5xve,.TWVUHb,.TZw1u,.TylWce,.UQt4rd,.VQF4g,.wob-unit{display:inline-flex!important}#ewzi8b,.Ab33Nc,.Bitxyd,.Ny5xve,.TWVUHb,.TylWce,.UQt4rd{flex-direction:row!important}.TZw1u,.VQF4g{flex-direction:row-reverse;float:right}.gNCp2e,.ho95cb{font-size:16px;font-weight:500}.QrNVmd.ZXCv8e,.qGLnBf.CLLaJe{font-size:16px}.wNE31c,.ziSyzb{line-height:10px!important}.ULSxyf{min-height:378px}.ULSxyf #wob_wc:has(.vk_gbt){min-height:610px!important}#rcnt #center_col{max-width:651.02px!important}#rcnt{display:flex!important;margin-left:205px!important}`;\n\
 ep_style_mica.innerHTML = `.wob_ds {background-color: light-dark(#e9e9e9,#484848) !important;}`;\n\
 document.documentElement.insertBefore(ep_style, document.head);\n\
 ep_isWindows11().then((isWin11) => {if (isWin11) {document.documentElement.insertBefore(ep_style_mica, document.head);}\n\
@@ -54,44 +61,45 @@ LPCWSTR ep_weather_provider_google_script010 = L"\
 function replaceImage(im) {\n\
 var final_img = 0;\n\
 if (!im.src) { return; }\n\
-if (im.src.endsWith('/mostly_cloudy_day_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2IpIiBkPSJNMj')) {\n\
+var srcHash = ep_get_hash(im.src);\n\
+if (im.src.endsWith('/mostly_cloudy_day_light.svg') || srcHash === '923b3cd8') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/MostlyCloudyDayV2.svg');\n\
-} else if (im.src.endsWith('/mostly_cloudy_night_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0x')) {\n\
+} else if (im.src.endsWith('/mostly_cloudy_night_light.svg') || srcHash === '3bf71959') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/MostlyCloudyNightV2.svg');\n\
-} else if (im.src.endsWith('/mostly_clear_night_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0yMy44NSAxYy0zLjIzMiAzLjkzNy01LjE2NCA4LjkzMi01LjE2NCAxNC4zNjcgMCAxMi43MDYgMTAuNTU4IDIzLjAwNiAyMy41ODIgMjMuMDA2LjI0NSAwIC40ODktLjAwNC43MzItLjAxQzM4LjY3OCA0My42MjcgMzIuMDM0IDQ3IDI0LjU4MiA0NyAxMS41NTggNDcgMSAzNi43IDEgMjMuOTk1IDEgMTEuNTI4IDExLjE2NCAxLjM3NyAyMy44NSAxWiIvPjxwYXRoIGZpbGw9InVybCgjYikiIGZpbGwtb3BhY2l0eT0iLjk1IiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik00NyAzN')) {\n\
+} else if (im.src.endsWith('/mostly_clear_night_light.svg') || srcHash === '9a15c349') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/MostlyClearNight.svg');\n\
-} else if (im.src.endsWith('/mostly_sunny_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBkPSJNMzMuOT')) {\n\
+} else if (im.src.endsWith('/mostly_sunny_light.svg') || srcHash === '89ac2d0b') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/MostlySunnyDay.svg');\n\
-} else if (im.src.endsWith('/sunny_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBkPSJNMzMuOD')) {\n\
+} else if (im.src.endsWith('/sunny_light.svg') || srcHash === 'b309837b') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/SunnyDayV3.svg');\n\
-} else if (im.src.endsWith('/clear_night_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0yN')) {\n\
+} else if (im.src.endsWith('/clear_night_light.svg') || srcHash === 'ca8ce8ab') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/ClearNightV3.svg');\n\
-} else if (im.src.endsWith('/cloudy_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48bWFzayBpZD0iYyIgZmlsbD0iI2ZmZiI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNNDcgMj')) {\n\
+} else if (im.src.endsWith('/cloudy_light.svg') || srcHash === 'a61320a4') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/CloudyV3.svg');\n\
-} else if (im.src.endsWith('/drizzle_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48bWFzayBpZD0iYyIgZmlsbD0iI2ZmZiI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNNDcgMTYuNWMwIDguMzU4LTYuNjYyIDE1LjE3MS0xNSAxNS40ODhWMzJIMTF2LS4wMDJo')) {\n\
+} else if (im.src.endsWith('/drizzle_light.svg') || srcHash === '34fcaac0') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/LightRainV3.svg');\n\
-} else if (im.src.endsWith('/rain_showers_light.svg') || im.src.endsWith('/heavy_rain_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBmaWxsLW9wYWNpdHk9Ii45NSIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNNDcgMTYuNWMwIDguMzU4LTYuNjYyIDE1LjE3MS0xNSAxNS40ODhWMzJIMTF2LS4wMDJo')) {\n\
+} else if (im.src.endsWith('/rain_showers_light.svg') || im.src.endsWith('/heavy_rain_light.svg') || srcHash === '4b453106' || srcHash === '22bac240') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/ModerateRainV2.svg');\n\
-} else if (im.src.endsWith('/strong_thunderstorms_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0z')) {\n\
+} else if (im.src.endsWith('/strong_thunderstorms_light.svg') || srcHash === '5da52f5') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/ThunderstormsV2.svg');\n\
-} else if (im.src.endsWith('/thunderstorms_day_light.svg') || im.src.endsWith('/thunderstorms_night_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBkPSJNMj')) {\n\
+} else if (im.src.endsWith('/thunderstorms_day_light.svg') || im.src.endsWith('/thunderstorms_night_light.svg') || srcHash === 'ba4b501e') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/ThunderstormsV2.svg');\n\
 ";
 
 LPCWSTR ep_weather_provider_google_script011 = L"\
-} else if (im.src.endsWith('/partly_cloudy_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2IpIiBkPSJNMz')) {\n\
+} else if (im.src.endsWith('/partly_cloudy_light.svg') || srcHash === '3d4d11e9') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/PartlyCloudyDayV3.svg');\n\
-} else if (im.src.endsWith('/partly_cloudy_night_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0yMy44NSAxYy0zLjIzMiAzLjkzNy01LjE2NCA4LjkzMi01LjE2NCAxNC4zNjcgMCAxMi43MDYgMTAuNTU4IDIzLjAwNiAyMy41ODIgMjMuMDA2LjI0NSAwIC40ODktLjAwNC43MzItLjAxQzM4LjY3OCA0My42MjcgMzIuMDM0IDQ3IDI0LjU4MiA0NyAxMS41NTggNDcgMSAzNi43IDEgMjMuOTk1IDEgMTEuNTI4IDExLjE2NCAxLjM3NyAyMy44NSAxWiIvPjxwYXRoIGZpbGw9InVybCgjYikiIGZpbGwtb3BhY2l0eT0iLjk1IiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik00NyAzM')) {\n\
+} else if (im.src.endsWith('/partly_cloudy_night_light.svg') || srcHash === 'fb7212fe') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/PartlyCloudyNightV2.svg');\n\
-} else if (im.src.endsWith('/flurries_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48bWFzayBpZD0iYyIgZmlsbD0iI2ZmZiI+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNNDcgMTYuNWMwIDguMzU4LTYuNjYyIDE1LjE3MS0xNSAxNS40ODhWMzJIMTF2LS4wMDJs')) {\n\
+} else if (im.src.endsWith('/flurries_light.svg') || srcHash === '5f01efc2') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/LightSnowV2.svg');\n\
-} else if (im.src.endsWith('/wintry_mix_light.svg')  || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBmaWxsLW9wYWNpdHk9Ii45NSIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNNDcgMTYuNWMwIDguMzU4LTYuNjYyIDE1LjE3Mi')) {\n\
+} else if (im.src.endsWith('/wintry_mix_light.svg') || srcHash === 'eddd747d') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/RainSnowV2.svg');\n\
-} else if (im.src.endsWith('/scattered_snow_showers_day_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBkPSJNMT')) {\n\
+} else if (im.src.endsWith('/scattered_snow_showers_day_light.svg') || srcHash === '12d2def7') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/SnowShowersDayV2.svg');\n\
 } else if (im.src.endsWith('/scattered_snow_showers_night_light.svg')) {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/SnowShowersNightV2.svg');\n\
-} else if (im.src.endsWith('/snow_showers_light.svg') || im.src.endsWith('/heavy_snow_light.svg') || im.src.startsWith('data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiBmaWxsPSJub25lIj48cGF0aCBmaWxsPSJ1cmwoI2EpIiBmaWxsLW9wYWNpdHk9Ii45NSIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNNDcgMTYuNWMwIDguMzU4LTYuNjYyIDE1LjE3MS0xNSAxNS40ODhWMzJIMTF2LS4wMDJs')) {\n\
+} else if (im.src.endsWith('/snow_showers_light.svg') || im.src.endsWith('/heavy_snow_light.svg') || srcHash === 'b5919f5' || srcHash === 'b932c161') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/HeavySnowV2.svg');\n\
 }\n\
 if (final_img != 0) {im.src = final_img;}\n\
