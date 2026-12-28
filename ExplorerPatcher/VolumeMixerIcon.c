@@ -117,6 +117,7 @@ typedef struct NOTIFYITEM
     DWORD dwUserPref;
     UINT uID;
     GUID guidItem;
+    void* reserved[16];
 } NOTIFYITEM;
 
 typedef struct ITrayNotify8 ITrayNotify8;
