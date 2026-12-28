@@ -114,6 +114,9 @@
     <ClInclude Include="ImmersiveFlyouts.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="VolumeMixerIcon.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\libs\sws\SimpleWindowSwitcher\sws_tshwnd.h">
       <Filter>Header Files\sws</Filter>
     </ClInclude>
@@ -218,6 +221,9 @@
       <Filter>Source Files\sws</Filter>
     </ClCompile>
     <ClCompile Include="ImmersiveFlyouts.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="VolumeMixerIcon.c">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\libs\sws\SimpleWindowSwitcher\sws_IconPainter.c">

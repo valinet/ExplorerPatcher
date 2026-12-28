@@ -208,6 +208,7 @@ BOOL g_bIsDesktopRaised = FALSE;
 #include "SettingsMonitor.h"
 #include "HideExplorerSearchBar.h"
 #include "ImmersiveFlyouts.h"
+#include "VolumeMixerIcon.h"
 #include "updates.h"
 DWORD dwUpdatePolicy = UPDATE_POLICY_DEFAULT;
 wchar_t* EP_TASKBAR_LENGTH_PROP_NAME = L"EPTBLEN";
@@ -626,6 +627,10 @@ LRESULT CALLBACK EP_Service_Window_WndProc(
     LPARAM lParam)
 {
     static UINT s_uTaskbarRestart = 0;
+    if (VolumeMixerIcon_HandleMessage(hWnd, uMsg, wParam, lParam))
+    {
+        return 0;
+    }
     if (uMsg == WM_CREATE)
     {
         s_uTaskbarRestart = RegisterWindowMessageW(L"TaskbarCreated");
@@ -6073,6 +6078,26 @@ void WINAPI LoadSettings(LPARAM lParam)
             &bFlyoutMenus,
             &dwSize
         );
+#if WITH_MAIN_PATCHER
+        dwTemp = FALSE;
+        dwSize = sizeof(DWORD);
+        RegQueryValueExW(
+            hKey,
+            TEXT("ShowVolumeMixerIcon"),
+            0,
+            NULL,
+            &dwTemp,
+            &dwSize
+        );
+        if (dwTemp != bShowVolumeMixerIcon)
+        {
+            bShowVolumeMixerIcon = dwTemp;
+            if (hWndServiceWindow)
+            {
+                PostMessageW(hWndServiceWindow, EP_SERVICE_WINDOW_MSG_VOLUMEMIXERICON_UPDATE, TRUE, 0);
+            }
+        }
+#endif
         dwSize = sizeof(DWORD);
         RegQueryValueExW(
             hKey,
