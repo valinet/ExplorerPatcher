@@ -541,21 +541,20 @@ static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_QueryInter
     return E_NOTIMPL;
 }
 
-static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment_Left(
-    void* instanceof_WindowsUdk_UI_Shell_ITaskbarSettings,
-    DWORD* pAlignment
-)
+typedef struct instanceof_WindowsUdk_UI_Shell_ITaskbarSettings // : IInspectable
 {
-    *pAlignment = 0;
-    return 0;
-}
+    void* lpVtbl;
+    DWORD alignment;
+    DWORD taskbarLocation;
+} WindowsUdk_UI_Shell_ITaskbarSettings;
 
-static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment_Center(
+static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment(
     void* instanceof_WindowsUdk_UI_Shell_ITaskbarSettings,
     DWORD* pAlignment
 )
 {
-    *pAlignment = 1;
+    const WindowsUdk_UI_Shell_ITaskbarSettings* pThis = (const WindowsUdk_UI_Shell_ITaskbarSettings*)instanceof_WindowsUdk_UI_Shell_ITaskbarSettings;
+    *pAlignment = pThis->alignment ? 1 : 0;
     return 0;
 }
 
@@ -574,33 +573,10 @@ static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetLocatio
     DWORD* pLocation // Left Top Right Bottom
 )
 {
-    /*TVSD srd;
-    DWORD cbData = sizeof(TVSD);
-    RegGetValueW(
-        HKEY_CURRENT_USER,
-        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRectsLegacy",
-        L"Settings",
-        REG_BINARY,
-        NULL,
-        &srd,
-        &cbData);
-    if (cbData == sizeof(TVSD) && srd.dwSize == sizeof(TVSD) && srd.lSignature == -2)
-    {
-        *pLocation = srd.uStuckPlace;
-    }
-    else
-    {
-        *pLocation = 3; // Bottom
-    }*/
-    HWND hwndTray = FindWindowW(L"Shell_TrayWnd", NULL);
-    if (hwndTray)
-    {
-        *pLocation = (DWORD)SendMessageW(hwndTray, WM_USER + 0x1CA, 5, 0); // -> TrayUI::_HandleTrayPrivateSettingMessage()
-    }
-    else
-    {
-        *pLocation = 3; // Bottom
-    }
+    // Return the pre-fetched taskbar edge instead of calling SendMessageW while
+    // windowsudk.shellcommon.dll holds its internal critical section (avoids deadlock with UI thread).
+    const WindowsUdk_UI_Shell_ITaskbarSettings* pThis = (const WindowsUdk_UI_Shell_ITaskbarSettings*)instanceof_WindowsUdk_UI_Shell_ITaskbarSettings;
+    *pLocation = pThis->taskbarLocation;
     return 0;
 }
 
@@ -620,7 +596,7 @@ static void* instanceof_WindowsUdk_UI_Shell_ITaskbarSettingsVtbl[] = { // : IIns
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented,
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented,
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented,
-    WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment_Left,
+    WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment,
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented,
     WindowsUdk_UI_Shell_ITaskbarSettings_GetSize,
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented,
@@ -656,11 +632,11 @@ static void* instanceof_WindowsUdk_UI_Shell_ITaskbarSettingsVtbl[] = { // : IIns
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented,
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented
 };
-typedef struct instanceof_WindowsUdk_UI_Shell_ITaskbarSettings // : IInspectable
-{
-    void* lpVtbl;
-} WindowsUdk_UI_Shell_ITaskbarSettings;
-static const WindowsUdk_UI_Shell_ITaskbarSettings instanceof_WindowsUdk_UI_Shell_ITaskbarSettings = { instanceof_WindowsUdk_UI_Shell_ITaskbarSettingsVtbl };
+static WindowsUdk_UI_Shell_ITaskbarSettings instanceof_WindowsUdk_UI_Shell_ITaskbarSettings = {
+    instanceof_WindowsUdk_UI_Shell_ITaskbarSettingsVtbl,
+    0,
+    3 // Default: Bottom
+};
 
 static unsigned __int64 FindTokenByHMONITOR(const StartMenuPositioningData* data, HMONITOR hMonitor)
 {
@@ -746,14 +722,9 @@ BOOL NeedsRo_PositionStartMenuForMonitor(
         // from windowsudk.shellcommon.dll
         // useful refrences: https://blog.magnusmontin.net/2017/12/30/minimal-uwp-wrl-xaml-app/
         // registry: HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId\WindowsUdk.UI.Shell.TaskbarLayout
-        if (data->location)
-        {
-            instanceof_WindowsUdk_UI_Shell_ITaskbarSettingsVtbl[6] = WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment_Center;
-        }
-        else
-        {
-            instanceof_WindowsUdk_UI_Shell_ITaskbarSettingsVtbl[6] = WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment_Left;
-        }
+        // Store alignment and pre-fetched taskbar edge in the instance instead of mutating the vtable
+        instanceof_WindowsUdk_UI_Shell_ITaskbarSettings.alignment = data->location ? 1 : 0;
+        instanceof_WindowsUdk_UI_Shell_ITaskbarSettings.taskbarLocation = data->taskbarLocation;
 
         if (data->operation == STARTMENU_POSITIONING_OPERATION_ADD)
         {

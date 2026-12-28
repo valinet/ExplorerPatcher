@@ -352,6 +352,7 @@ typedef struct _MonitorListEntry
 typedef struct _StartMenuPositioningData
 {
     DWORD location;
+    DWORD taskbarLocation; // Pre-fetched taskbar edge (0=Left, 1=Top, 2=Right, 3=Bottom)
     DWORD operation;
     DWORD* pMonitorCount;
     MonitorListEntry* pMonitorList;

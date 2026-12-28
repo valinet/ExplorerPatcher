@@ -216,6 +216,14 @@ wchar_t* EP_TASKBAR_LENGTH_PROP_NAME = L"EPTBLEN";
 #define MAX_NUM_MONITORS 30
 MonitorListEntry hMonitorList[MAX_NUM_MONITORS];
 DWORD dwMonitorCount = 0;
+static INIT_ONCE g_startMenuPosLockInitOnce = INIT_ONCE_STATIC_INIT;
+static CRITICAL_SECTION g_startMenuPosLock;
+
+static BOOL CALLBACK InitStartMenuPosLock(PINIT_ONCE InitOnce, PVOID Parameter, PVOID* Context)
+{
+    InitializeCriticalSection(&g_startMenuPosLock);
+    return TRUE;
+}
 #endif
 
 HRESULT WINAPI _DllRegisterServer();
@@ -1184,6 +1192,27 @@ void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoIni
     DWORD dwPosCurrent = GetStartMenuPosition(SHRegGetValueFromHKCUHKLMFunc);
     if (bShouldInitialize || InterlockedAdd(&dwTaskbarAl, 0) != dwPosCurrent)
     {
+        // Pre-fetch taskbar edge before acquiring any lock or calling into windowsudk.shellcommon.dll
+        // to avoid an AB-BA deadlock with the UI thread owning Shell_TrayWnd.
+        DWORD dwTaskbarLocation = 3; // Default: Bottom
+        HWND hwndTray = FindWindowW(L"Shell_TrayWnd", NULL);
+        if (hwndTray)
+        {
+            DWORD_PTR dwResult = 3;
+            if (SendMessageTimeoutW(
+                hwndTray,
+                WM_USER + 0x1CA,
+                5,
+                0,
+                SMTO_ABORTIFHUNG,
+                1000,
+                &dwResult
+            ))
+            {
+                dwTaskbarLocation = (DWORD)dwResult;
+            }
+        }
+
         HRESULT hr = S_OK;
         if (bShouldRoInitialize)
         {
@@ -1191,11 +1220,15 @@ void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoIni
         }
         if (SUCCEEDED(hr))
         {
+            InitOnceExecuteOnce(&g_startMenuPosLockInitOnce, InitStartMenuPosLock, NULL, NULL);
+            EnterCriticalSection(&g_startMenuPosLock);
+
             InterlockedExchange(&dwTaskbarAl, dwPosCurrent);
             StartMenuPositioningData spd;
             spd.pMonitorCount = &dwMonitorCount;
             spd.pMonitorList = hMonitorList;
             spd.location = dwPosCurrent;
+            spd.taskbarLocation = dwTaskbarLocation;
             spd.i = (DWORD)-1;
             if (bShouldInitialize)
             {
@@ -1215,6 +1248,9 @@ void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoIni
                 spd.operation = STARTMENU_POSITIONING_OPERATION_CHANGE;
             }
             EnumDisplayMonitors(NULL, NULL, NeedsRo_PositionStartMenuForMonitor, &spd);
+
+            LeaveCriticalSection(&g_startMenuPosLock);
+
             if (bShouldRoInitialize)
             {
                 RoUninitialize();
@@ -1225,14 +1261,19 @@ void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoIni
 
 __declspec(dllexport) unsigned __int64 FindTaskbarLayoutTokenByHMONITOR(HMONITOR hMonitor)
 {
+    InitOnceExecuteOnce(&g_startMenuPosLockInitOnce, InitStartMenuPosLock, NULL, NULL);
+    EnterCriticalSection(&g_startMenuPosLock);
+    unsigned __int64 token = 0;
     for (DWORD i = 0; i < dwMonitorCount; i++)
     {
         if (hMonitorList[i].hMonitor == hMonitor)
         {
-            return hMonitorList[i].token;
+            token = hMonitorList[i].token;
+            break;
         }
     }
-    return 0;
+    LeaveCriticalSection(&g_startMenuPosLock);
+    return token;
 }
 #else
 void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoInitialize) {}
