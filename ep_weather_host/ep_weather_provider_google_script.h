@@ -82,7 +82,7 @@ if (im.src.endsWith('/mostly_cloudy_day_light.svg') || srcHash === '923b3cd8') {
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/ModerateRainV2.svg');\n\
 } else if (im.src.endsWith('/strong_thunderstorms_light.svg') || srcHash === '5da52f5') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/ThunderstormsV2.svg');\n\
-} else if (im.src.endsWith('/thunderstorms_day_light.svg') || im.src.endsWith('/thunderstorms_night_light.svg') || srcHash === 'ba4b501e') {\n\
+} else if (im.src.endsWith('/thunderstorms_day_light.svg') || im.src.endsWith('/thunderstorms_night_light.svg') || srcHash === 'ba4b501e' || srcHash === '5dfce70f') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/ThunderstormsV2.svg');\n\
 ";
 
