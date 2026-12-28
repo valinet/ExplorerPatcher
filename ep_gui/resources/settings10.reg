@@ -129,6 +129,9 @@
 ;x 1 %R:1126%
 ;x 0 %R:1127%
 "EnableMtcUvc"=dword:00000001
+[HKEY_CURRENT_USER\Software\ExplorerPatcher]
+;b %R:1139%
+"ShowVolumeMixerIcon"=dword:00000000
 [HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ImmersiveShell]
 ;c 3 %R:1128%
 ;x 0 %R:1130%

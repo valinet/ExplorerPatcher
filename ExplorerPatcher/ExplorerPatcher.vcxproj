@@ -230,6 +230,9 @@
     <ClCompile Include="ImmersiveFlyouts.c">
       <ExcludedFromBuild Condition="'$(WithMainPatcher)'!='true'">true</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="VolumeMixerIcon.c">
+      <ExcludedFromBuild Condition="'$(WithMainPatcher)'!='true'">true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="InputSwitch.cpp">
       <ExcludedFromBuild Condition="'$(WithMainPatcher)'!='true'">true</ExcludedFromBuild>
     </ClCompile>
@@ -292,6 +295,7 @@
     <ClInclude Include="ep_private.h" />
     <ClInclude Include="ImmersiveColor.h" />
     <ClInclude Include="ImmersiveFlyouts.h" />
+    <ClInclude Include="VolumeMixerIcon.h" />
     <ClInclude Include="inc\rtlfeatureconfig.h" />
     <ClInclude Include="InputSwitch.h" />
     <ClInclude Include="Localization.h" />
