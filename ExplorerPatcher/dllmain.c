@@ -585,6 +585,9 @@ void LaunchNetworkTargets(DWORD dwTarget)
 
 #pragma region "Service Window"
 #if WITH_MAIN_PATCHER
+#include "TaskbarWorkArea.h"
+
+#define EP_TIMER_TASKBAR_WORK_AREA 11
 HWND hWndServiceWindow = NULL;
 
 void FixUpCenteredTaskbar()
@@ -626,6 +629,7 @@ LRESULT CALLBACK EP_Service_Window_WndProc(
     LPARAM lParam)
 {
     static UINT s_uTaskbarRestart = 0;
+    static BOOL s_repairingWorkArea = FALSE;
     if (uMsg == WM_CREATE)
     {
         s_uTaskbarRestart = RegisterWindowMessageW(L"TaskbarCreated");
@@ -638,6 +642,21 @@ LRESULT CALLBACK EP_Service_Window_WndProc(
     else if (uMsg == s_uTaskbarRestart && bOldTaskbar && (dwOldTaskbarAl || dwMMOldTaskbarAl))
     {
         SetTimer(hWnd, 1, 1000, NULL);
+    }
+    else if (uMsg == WM_DISPLAYCHANGE ||
+        (uMsg == WM_SETTINGCHANGE && wParam == SPI_SETWORKAREA && !s_repairingWorkArea))
+    {
+        // Coalesce notifications and let Explorer finish positioning the taskbars.
+        if (bOldTaskbar >= 2 && global_rovi.dwBuildNumber >= 26100)
+            SetTimer(hWnd, EP_TIMER_TASKBAR_WORK_AREA, 500, NULL);
+    }
+    else if (uMsg == WM_TIMER && wParam == EP_TIMER_TASKBAR_WORK_AREA)
+    {
+        KillTimer(hWnd, EP_TIMER_TASKBAR_WORK_AREA);
+        s_repairingWorkArea = TRUE;
+        RepairSecondaryTaskbarWorkAreas(GetCurrentProcessId());
+        s_repairingWorkArea = FALSE;
+        return 0;
     }
     else if (uMsg == WM_TIMER && wParam < 3)
     {
