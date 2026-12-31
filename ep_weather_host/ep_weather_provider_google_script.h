@@ -97,7 +97,7 @@ LPCWSTR ep_weather_provider_google_script011 = L"\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/RainSnowV2.svg');\n\
 } else if (im.src.endsWith('/scattered_snow_showers_day_light.svg') || srcHash === '12d2def7') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/SnowShowersDayV2.svg');\n\
-} else if (im.src.endsWith('/scattered_snow_showers_night_light.svg')) {\n\
+} else if (im.src.endsWith('/scattered_snow_showers_night_light.svg') || srcHash === 'e972c64a') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/SnowShowersNightV2.svg');\n\
 } else if (im.src.endsWith('/snow_showers_light.svg') || im.src.endsWith('/heavy_snow_light.svg') || srcHash === 'b5919f5' || srcHash === 'b932c161') {\n\
     final_img = ep_download_svg('https://assets.msn.com/bundles/v1/weather/latest/HeavySnowV2.svg');\n\
