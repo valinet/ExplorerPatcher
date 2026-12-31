@@ -216,6 +216,36 @@ wchar_t* EP_TASKBAR_LENGTH_PROP_NAME = L"EPTBLEN";
 #define MAX_NUM_MONITORS 30
 MonitorListEntry hMonitorList[MAX_NUM_MONITORS];
 DWORD dwMonitorCount = 0;
+static SRWLOCK s_lockMonitorList = SRWLOCK_INIT;
+static SRWLOCK s_lockPositioningExec = SRWLOCK_INIT;
+static volatile HWND g_hSubclassedShellTrayWnd = NULL;
+static volatile LONG s_lPendingPositioningFlags = 0;
+static UINT EP_GetUpdateStartMenuPositioningMessage(void)
+{
+    static volatile LONG s_uMsg = 0;
+    LONG uMsg = InterlockedCompareExchange(&s_uMsg, 0, 0);
+    if (!uMsg)
+    {
+        uMsg = (LONG)RegisterWindowMessageW(L"EP_UpdateStartMenuPositioning_" _T(EP_CLSID));
+        InterlockedExchange(&s_uMsg, uMsg);
+    }
+    return (UINT)uMsg;
+}
+static HWND FindCurrentProcessTrayWnd(void)
+{
+    DWORD dwMyPid = GetCurrentProcessId();
+    HWND hTray = NULL;
+    while ((hTray = FindWindowExW(NULL, hTray, L"Shell_TrayWnd", NULL)) != NULL)
+    {
+        DWORD dwTrayPid = 0;
+        GetWindowThreadProcessId(hTray, &dwTrayPid);
+        if (dwTrayPid == dwMyPid)
+        {
+            return hTray;
+        }
+    }
+    return NULL;
+}
 #endif
 
 HRESULT WINAPI _DllRegisterServer();
@@ -1181,6 +1211,57 @@ void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoIni
         return;
     }
 
+    DWORD dwSelf = GetCurrentThreadId();
+    HWND hTray = (HWND)InterlockedCompareExchangePointer((PVOID volatile*)&g_hSubclassedShellTrayWnd, NULL, NULL);
+    if (hTray && IsWindow(hTray))
+    {
+        DWORD dwTrayTid = GetWindowThreadProcessId(hTray, NULL);
+        if (dwTrayTid != dwSelf)
+        {
+            LONG lFlag = bShouldInitialize ? 3 : 1;
+            LONG lPrev = InterlockedOr(&s_lPendingPositioningFlags, lFlag);
+            if (!(lPrev & 1))
+            {
+                UINT uMsg = EP_GetUpdateStartMenuPositioningMessage();
+                if (uMsg && PostMessageW(hTray, uMsg, 0, 0))
+                {
+                    return;
+                }
+                InterlockedExchange(&s_lPendingPositioningFlags, 0);
+            }
+            else
+            {
+                return;
+            }
+        }
+    }
+    else if (!FindCurrentProcessTrayWnd())
+    {
+        InterlockedOr(&s_lPendingPositioningFlags, bShouldInitialize ? 3 : 1);
+        return;
+    }
+
+    if (!TryAcquireSRWLockExclusive(&s_lockPositioningExec))
+    {
+        LONG lFlag = bShouldInitialize ? 3 : 1;
+        LONG lPrev = InterlockedOr(&s_lPendingPositioningFlags, lFlag);
+        if (!(lPrev & 1) && hTray && IsWindow(hTray))
+        {
+            UINT uMsg = EP_GetUpdateStartMenuPositioningMessage();
+            if (uMsg)
+            {
+                PostMessageW(hTray, uMsg, 0, 0);
+            }
+        }
+        return;
+    }
+
+    LONG lPending = InterlockedExchange(&s_lPendingPositioningFlags, 0);
+    if (lPending & 2)
+    {
+        bShouldInitialize = TRUE;
+    }
+
     DWORD dwPosCurrent = GetStartMenuPosition(SHRegGetValueFromHKCUHKLMFunc);
     if (bShouldInitialize || InterlockedAdd(&dwTaskbarAl, 0) != dwPosCurrent)
     {
@@ -1193,25 +1274,47 @@ void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoIni
         {
             InterlockedExchange(&dwTaskbarAl, dwPosCurrent);
             StartMenuPositioningData spd;
-            spd.pMonitorCount = &dwMonitorCount;
-            spd.pMonitorList = hMonitorList;
+            ZeroMemory(&spd, sizeof(spd));
             spd.location = dwPosCurrent;
             spd.i = (DWORD)-1;
             if (bShouldInitialize)
             {
+                MonitorListEntry oldList[MAX_NUM_MONITORS];
+                DWORD oldCount = 0;
+                AcquireSRWLockExclusive(&s_lockMonitorList);
+                oldCount = dwMonitorCount;
+                if (oldCount > MAX_NUM_MONITORS)
+                {
+                    oldCount = MAX_NUM_MONITORS;
+                }
+                for (DWORD i = 0; i < oldCount; ++i)
+                {
+                    oldList[i] = hMonitorList[i];
+                }
+                dwMonitorCount = 0;
+                ReleaseSRWLockExclusive(&s_lockMonitorList);
+
+                spd.pMonitorCount = &oldCount;
+                spd.pMonitorList = oldList;
+                spd.pMonitorLock = NULL;
                 spd.operation = STARTMENU_POSITIONING_OPERATION_REMOVE;
-                unsigned int k = InterlockedAdd(&dwMonitorCount, 0);
-                for (unsigned int i = 0; i < k; ++i)
+                for (DWORD i = 0; i < oldCount; ++i)
                 {
                     spd.i = i;
-                    NeedsRo_PositionStartMenuForMonitor(hMonitorList[i].hMonitor, NULL, NULL, &spd);
+                    NeedsRo_PositionStartMenuForMonitor(oldList[i].hMonitor, NULL, NULL, &spd);
                 }
-                InterlockedExchange(&dwMonitorCount, 0);
+
+                spd.pMonitorCount = &dwMonitorCount;
+                spd.pMonitorList = hMonitorList;
+                spd.pMonitorLock = &s_lockMonitorList;
                 spd.i = (DWORD)-1;
                 spd.operation = STARTMENU_POSITIONING_OPERATION_ADD;
             }
             else
             {
+                spd.pMonitorCount = &dwMonitorCount;
+                spd.pMonitorList = hMonitorList;
+                spd.pMonitorLock = &s_lockMonitorList;
                 spd.operation = STARTMENU_POSITIONING_OPERATION_CHANGE;
             }
             EnumDisplayMonitors(NULL, NULL, NeedsRo_PositionStartMenuForMonitor, &spd);
@@ -1221,18 +1324,33 @@ void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoIni
             }
         }
     }
+
+    ReleaseSRWLockExclusive(&s_lockPositioningExec);
+
+    if ((InterlockedCompareExchange(&s_lPendingPositioningFlags, 0, 0) & 1) && hTray && IsWindow(hTray))
+    {
+        UINT uMsg = EP_GetUpdateStartMenuPositioningMessage();
+        if (uMsg)
+        {
+            PostMessageW(hTray, uMsg, 0, 0);
+        }
+    }
 }
 
 __declspec(dllexport) unsigned __int64 FindTaskbarLayoutTokenByHMONITOR(HMONITOR hMonitor)
 {
-    for (DWORD i = 0; i < dwMonitorCount; i++)
+    unsigned __int64 token = 0;
+    AcquireSRWLockShared(&s_lockMonitorList);
+    for (DWORD i = 0; i < dwMonitorCount && i < MAX_NUM_MONITORS; i++)
     {
         if (hMonitorList[i].hMonitor == hMonitor)
         {
-            return hMonitorList[i].token;
+            token = hMonitorList[i].token;
+            break;
         }
     }
-    return 0;
+    ReleaseSRWLockShared(&s_lockMonitorList);
+    return token;
 }
 #else
 void UpdateStartMenuPositioning(LPARAM loIsShouldInitializeArray_hiIsShouldRoInitialize) {}
@@ -1966,6 +2084,7 @@ INT64 Shell_TrayWndSubclassProc(
         {
             if (bIsPrimaryTaskbar)
             {
+                InterlockedCompareExchangePointer((PVOID volatile*)&g_hSubclassedShellTrayWnd, NULL, hWnd);
                 UnhookWindowsHookEx(Shell_TrayWndMouseHook);
             }
             RemoveWindowSubclass(hWnd, Shell_TrayWndSubclassProc, Shell_TrayWndSubclassProc);
@@ -2089,6 +2208,15 @@ INT64 Shell_TrayWndSubclassProc(
             }
             break;
         }
+    }
+
+    if (uMsg >= 0xC000 && uMsg <= 0xFFFF && uMsg == EP_GetUpdateStartMenuPositioningMessage())
+    {
+        if (bIsPrimaryTaskbar && (InterlockedCompareExchange(&s_lPendingPositioningFlags, 0, 0) & 1))
+        {
+            UpdateStartMenuPositioning(MAKELPARAM(FALSE, FALSE));
+        }
+        return 1;
     }
 
     if (uMsg >= 0xC000 && uMsg <= 0xFFFF && uMsg == RegisterWindowMessageW(L"Windows11ContextMenu_" _T(EP_CLSID)))
@@ -5275,12 +5403,7 @@ DWORD SignalShellReady(DWORD wait)
 
     while (!wait && TRUE)
     {
-        HWND hShell_TrayWnd = FindWindowEx(
-            NULL,
-            NULL,
-            L"Shell_TrayWnd",
-            NULL
-        );
+        HWND hShell_TrayWnd = FindCurrentProcessTrayWnd();
         if (hShell_TrayWnd)
         {
             HWND hWnd = FindWindowEx(
@@ -7268,7 +7391,18 @@ HWND CreateWindowExWHook(
     }
     else if (bIsExplorerProcess && (*((WORD*)&(lpClassName)+1)) && !wcscmp(lpClassName, L"Shell_TrayWnd"))
     {
-        SetWindowSubclass(hWnd, Shell_TrayWndSubclassProc, Shell_TrayWndSubclassProc, TRUE);
+        if (SetWindowSubclass(hWnd, Shell_TrayWndSubclassProc, Shell_TrayWndSubclassProc, TRUE))
+        {
+            InterlockedExchangePointer((PVOID volatile*)&g_hSubclassedShellTrayWnd, hWnd);
+            if (InterlockedCompareExchange(&s_lPendingPositioningFlags, 0, 0) & 1)
+            {
+                UINT uMsgPos = EP_GetUpdateStartMenuPositioningMessage();
+                if (uMsgPos)
+                {
+                    PostMessageW(hWnd, uMsgPos, 0, 0);
+                }
+            }
+        }
         Shell_TrayWndMouseHook = SetWindowsHookExW(WH_MOUSE, Shell_TrayWndMouseProc, NULL, GetCurrentThreadId());
     }
     else if (bIsExplorerProcess && (*((WORD*)&(lpClassName)+1)) && !wcscmp(lpClassName, L"Shell_SecondaryTrayWnd"))
