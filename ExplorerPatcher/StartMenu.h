@@ -356,6 +356,7 @@ typedef struct _StartMenuPositioningData
     DWORD* pMonitorCount;
     MonitorListEntry* pMonitorList;
     DWORD i;
+    SRWLOCK* pMonitorLock;
 } StartMenuPositioningData;
 
 #define STARTMENU_POSITIONING_OPERATION_ADD 0

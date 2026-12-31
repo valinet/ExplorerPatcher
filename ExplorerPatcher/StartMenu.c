@@ -541,21 +541,19 @@ static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_QueryInter
     return E_NOTIMPL;
 }
 
-static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment_Left(
-    void* instanceof_WindowsUdk_UI_Shell_ITaskbarSettings,
-    DWORD* pAlignment
-)
-{
-    *pAlignment = 0;
-    return 0;
-}
+static volatile LONG s_lTaskbarAlignment = 0;
+static volatile LONG s_lLastTaskbarLocation = -1;
 
-static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment_Center(
+static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment(
     void* instanceof_WindowsUdk_UI_Shell_ITaskbarSettings,
     DWORD* pAlignment
 )
 {
-    *pAlignment = 1;
+    if (!pAlignment)
+    {
+        return E_POINTER;
+    }
+    *pAlignment = (DWORD)InterlockedCompareExchange(&s_lTaskbarAlignment, 0, 0);
     return 0;
 }
 
@@ -569,37 +567,72 @@ static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetSize(
     return 0;
 }
 
+static DWORD TaskbarLocationFromStuckRects(void)
+{
+    TVSD srd;
+    ZeroMemory(&srd, sizeof(srd));
+    DWORD cbData = sizeof(TVSD);
+    if (RegGetValueW(
+        HKEY_CURRENT_USER,
+        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRectsLegacy",
+        L"Settings",
+        RRF_RT_REG_BINARY,
+        NULL,
+        &srd,
+        &cbData) == ERROR_SUCCESS
+        && cbData == sizeof(TVSD)
+        && srd.dwSize == sizeof(TVSD)
+        && srd.lSignature == -2
+        && srd.uStuckPlace <= 3)
+    {
+        return srd.uStuckPlace;
+    }
+    return 3; // Bottom
+}
+
 static HRESULT STDMETHODCALLTYPE WindowsUdk_UI_Shell_ITaskbarSettings_GetLocation(
     void* instanceof_WindowsUdk_UI_Shell_ITaskbarSettings,
     DWORD* pLocation // Left Top Right Bottom
 )
 {
-    /*TVSD srd;
-    DWORD cbData = sizeof(TVSD);
-    RegGetValueW(
-        HKEY_CURRENT_USER,
-        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRectsLegacy",
-        L"Settings",
-        REG_BINARY,
-        NULL,
-        &srd,
-        &cbData);
-    if (cbData == sizeof(TVSD) && srd.dwSize == sizeof(TVSD) && srd.lSignature == -2)
+    if (!pLocation)
     {
-        *pLocation = srd.uStuckPlace;
+        return E_POINTER;
+    }
+
+    // windowsudk.shellcommon.dll calls GetLocation while holding its internal
+    // TaskbarLayoutBamoPrincipal critical section. Only query Shell_TrayWnd via
+    // SendMessageW when already executing on the current process's tray UI thread.
+    DWORD dwMyPid = GetCurrentProcessId();
+    HWND hwndTray = NULL;
+    while ((hwndTray = FindWindowExW(NULL, hwndTray, L"Shell_TrayWnd", NULL)) != NULL)
+    {
+        DWORD dwTrayPid = 0;
+        DWORD dwTrayTid = GetWindowThreadProcessId(hwndTray, &dwTrayPid);
+        if (dwTrayPid == dwMyPid)
+        {
+            if (dwTrayTid == GetCurrentThreadId())
+            {
+                DWORD dwLoc = (DWORD)SendMessageW(hwndTray, WM_USER + 0x1CA, 5, 0); // -> TrayUI::_HandleTrayPrivateSettingMessage()
+                if (dwLoc <= 3)
+                {
+                    InterlockedExchange(&s_lLastTaskbarLocation, (LONG)dwLoc);
+                    *pLocation = dwLoc;
+                    return 0;
+                }
+            }
+            break;
+        }
+    }
+
+    LONG lCached = InterlockedCompareExchange(&s_lLastTaskbarLocation, 0, 0);
+    if (lCached >= 0 && lCached <= 3)
+    {
+        *pLocation = (DWORD)lCached;
     }
     else
     {
-        *pLocation = 3; // Bottom
-    }*/
-    HWND hwndTray = FindWindowW(L"Shell_TrayWnd", NULL);
-    if (hwndTray)
-    {
-        *pLocation = (DWORD)SendMessageW(hwndTray, WM_USER + 0x1CA, 5, 0); // -> TrayUI::_HandleTrayPrivateSettingMessage()
-    }
-    else
-    {
-        *pLocation = 3; // Bottom
+        *pLocation = TaskbarLocationFromStuckRects();
     }
     return 0;
 }
@@ -620,7 +653,7 @@ static void* instanceof_WindowsUdk_UI_Shell_ITaskbarSettingsVtbl[] = { // : IIns
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented,
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented,
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented,
-    WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment_Left,
+    WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment,
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented,
     WindowsUdk_UI_Shell_ITaskbarSettings_GetSize,
     WindowsUdk_UI_Shell_ITaskbarSettings_NotImplemented,
@@ -746,14 +779,7 @@ BOOL NeedsRo_PositionStartMenuForMonitor(
         // from windowsudk.shellcommon.dll
         // useful refrences: https://blog.magnusmontin.net/2017/12/30/minimal-uwp-wrl-xaml-app/
         // registry: HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId\WindowsUdk.UI.Shell.TaskbarLayout
-        if (data->location)
-        {
-            instanceof_WindowsUdk_UI_Shell_ITaskbarSettingsVtbl[6] = WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment_Center;
-        }
-        else
-        {
-            instanceof_WindowsUdk_UI_Shell_ITaskbarSettingsVtbl[6] = WindowsUdk_UI_Shell_ITaskbarSettings_GetAlignment_Left;
-        }
+        InterlockedExchange(&s_lTaskbarAlignment, data->location ? 1 : 0);
 
         if (data->operation == STARTMENU_POSITIONING_OPERATION_ADD)
         {
@@ -781,13 +807,41 @@ BOOL NeedsRo_PositionStartMenuForMonitor(
                 .hMonitor = hMonitor,
                 .token = token
             };
-            data->pMonitorList[InterlockedIncrement(data->pMonitorCount) - 1] = entry;
+            if (data->pMonitorLock)
+            {
+                AcquireSRWLockExclusive(data->pMonitorLock);
+            }
+            if (*data->pMonitorCount < 30)
+            {
+                data->pMonitorList[*data->pMonitorCount] = entry;
+                (*data->pMonitorCount)++;
+            }
+            if (data->pMonitorLock)
+            {
+                ReleaseSRWLockExclusive(data->pMonitorLock);
+            }
             printf("[Positioning] Added settings for monitor %p : %d hr=0x%08X\n", hMonitor, data->location, hr);
         }
         else if (data->operation == STARTMENU_POSITIONING_OPERATION_CHANGE)
         {
             hr = E_FAIL;
-            unsigned __int64 arg = interfaceVersion == 1 ? (unsigned __int64)hMonitor : FindTokenByHMONITOR(data, hMonitor);
+            unsigned __int64 arg = 0;
+            if (interfaceVersion == 1)
+            {
+                arg = (unsigned __int64)hMonitor;
+            }
+            else
+            {
+                if (data->pMonitorLock)
+                {
+                    AcquireSRWLockShared(data->pMonitorLock);
+                }
+                arg = FindTokenByHMONITOR(data, hMonitor);
+                if (data->pMonitorLock)
+                {
+                    ReleaseSRWLockShared(data->pMonitorLock);
+                }
+            }
             if (arg)
             {
                 hr = pTaskbarLayoutManager->lpVtbl->ReportSettingsForMonitor(
