@@ -20,28 +20,15 @@ body {\n\
   justify-content: center;\n\
   align-items: center;\n\
 }\n\
-@media (prefers-color-scheme: dark) {\n\
-  .refreshLink   { color: #43a7ff; }\n\
-}\n\
-@media (prefers-color-scheme: light) {\n\
-  .refreshLink   { color: #096bda; }\n\
-}\n\
-a:link {\n\
-  text-decoration: none;\n\
-}\n\
-a:visited {\n\
-  text-decoration: none;\n\
-}\n\
-a:hover {\n\
-  text-decoration: underline;\n\
-}\n\
-a:active {\n\
-  text-decoration: underline;\n\
-}\n\
+a {color: light-dark(#096bda, #43a7ff);}\n\
+a:link,a:visited {text-decoration: none;}\n\
+a:hover,a:active {text-decoration: underline;}\n\
+.newsIcon {user-select: none;-webkit-user-select: none;}\n\
 </style>\n\
+<script>window.addEventListener('dragstart', (e) => e.preventDefault());</script>\n\
 </head>\n\
 <body><center>\n\
-<h1>&#128240;</h1>\n\
+<h1 class=\"newsIcon\">&#128240;</h1>\n\
 <h2>Unable to load weather information</h2>\n\
 <p>Make sure that the location you have entered is correct.<br/>\n\
 Verify that you are connected to the Internet.</p>\n\
