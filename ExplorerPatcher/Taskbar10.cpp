@@ -195,6 +195,17 @@ bool ShouldApplyBlur()
     return NtDCompositionGetFrameStatistics(&statistics, &capabilities) >= 0 && capabilities.areEffectsSupported && !capabilities.usingSoftwareDevice;
 }
 
+bool IsTaskbarTransparencyEnabled()
+{
+    DWORD bEnableTransparency;
+    return SUCCEEDED(SHRegGetDWORD(
+        HKEY_CURRENT_USER,
+        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        L"EnableTransparency",
+        &bEnableTransparency
+    )) && bEnableTransparency;
+}
+
 TaskbarTheme GetTaskbarTheme()
 {
     TaskbarTheme rv;
@@ -224,23 +235,13 @@ TaskbarTheme GetTaskbarTheme()
             &bColorPrevalence
         )) && bColorPrevalence;
 
-    bool bApplyBlur = ShouldApplyBlur();
-    DWORD bEnableTransparency;
-    rv.bEnableTransparency = !rv.IsHighContrast() && bApplyBlur
-        && SUCCEEDED(SHRegGetDWORD(
-            HKEY_CURRENT_USER,
-            L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-            L"EnableTransparency",
-            &bEnableTransparency
-        )) && bEnableTransparency;
+    rv.bEnableTransparency = !rv.IsHighContrast() && ShouldApplyBlur() && IsTaskbarTransparencyEnabled();
 
     return rv;
 }
 
-DWORD GetTaskbarColor()
+DWORD GetTaskbarColor(const TaskbarTheme& tt)
 {
-    TaskbarTheme tt = GetTaskbarTheme();
-
     if (tt.IsHighContrast())
         return GetSysColor(COLOR_WINDOW);
 
@@ -258,22 +259,29 @@ DWORD GetTaskbarColor()
     return tt.bEnableTransparency ? 0xF3F3F3 : 0xFFF3F3F3;
 }
 
+extern "C" DWORD bTransparentTaskbar;
+
 extern "C" void UpdateWindowAccentProperties_PatchAttribData(WINDOWCOMPOSITIONATTRIBDATA* pAttrData)
 {
     ACCENT_POLICY* pAccentPolicy = (ACCENT_POLICY*)pAttrData->pvData;
-    if (false) // STTest makes it like this:
+    // A clear background does not require acrylic blur support.
+    if (bTransparentTaskbar && !IsHighContrast() && IsTaskbarTransparencyEnabled())
     {
         pAccentPolicy->AccentState = ACCENT_ENABLE_TRANSPARENTGRADIENT;
         pAccentPolicy->GradientColor = 0;
-        pAccentPolicy->AnimationId = 0;
+    }
+    else if (global_rovi.dwBuildNumber >= 22581)
+    {
+        const TaskbarTheme tt = GetTaskbarTheme();
+        pAccentPolicy->AccentState = tt.bEnableTransparency ? ACCENT_ENABLE_ACRYLICBLURBEHIND : ACCENT_ENABLE_GRADIENT;
+        pAccentPolicy->GradientColor = GetTaskbarColor(tt);
     }
     else
     {
-        pAccentPolicy->AccentState = GetTaskbarTheme().bEnableTransparency ? ACCENT_ENABLE_ACRYLICBLURBEHIND : ACCENT_ENABLE_GRADIENT;
-        pAccentPolicy->GradientColor = GetTaskbarColor();
-        pAccentPolicy->AnimationId = 0;
+        return;
     }
 
+    pAccentPolicy->AnimationId = 0;
     pAccentPolicy->AccentFlags = 0x1 | 0x2 | 0x10;
 }
 #pragma endregion

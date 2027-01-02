@@ -74,6 +74,7 @@ BOOL bInstanced = FALSE;
 HWND archivehWnd;
 DWORD bOldTaskbar = -1;
 DWORD bWasOldTaskbarSet = FALSE;
+DWORD bTransparentTaskbar = FALSE;
 DWORD bAllocConsole = FALSE;
 DWORD bHideExplorerSearchBar = FALSE;
 DWORD bShrinkExplorerAddressBar = FALSE;
@@ -6054,6 +6055,8 @@ void WINAPI LoadSettings(LPARAM lParam)
             bOldTaskbar = dwTemp;
             AdjustTaskbarStyleValue(&bOldTaskbar);
             bWasOldTaskbarSet = TRUE;
+
+            SHRegGetDWORD(hKey, NULL, L"TransparentTaskbar", &bTransparentTaskbar);
         }
         dwSize = sizeof(DWORD);
         RegQueryValueExW(
@@ -9013,12 +9016,15 @@ BOOL WINAPI explorer_SetWindowCompositionAttribute(HWND hWnd, WINCOMPATTRDATA* p
     {
         return TRUE;
     }
-    if (bOldTaskbar && global_rovi.dwBuildNumber >= 22581 &&
-        (GetClassWord(hWnd, GCW_ATOM) == RegisterWindowMessageW(L"Shell_TrayWnd") || 
-         GetClassWord(hWnd, GCW_ATOM) == RegisterWindowMessageW(L"Shell_SecondaryTrayWnd")) && 
-        pData->nAttribute == 19 && pData->pData && pData->ulDataSize == sizeof(ACCENTPOLICY))
+    if (bOldTaskbar && pData && pData->nAttribute == 19 && pData->pData && pData->ulDataSize == sizeof(ACCENTPOLICY) &&
+        (GetClassWord(hWnd, GCW_ATOM) == RegisterWindowMessageW(L"Shell_TrayWnd") ||
+         GetClassWord(hWnd, GCW_ATOM) == RegisterWindowMessageW(L"Shell_SecondaryTrayWnd")))
     {
-        UpdateWindowAccentProperties_PatchAttribData(pData);
+        ACCENTPOLICY policy = *(ACCENTPOLICY*)pData->pData;
+        WINCOMPATTRDATA data = *pData;
+        data.pData = &policy;
+        UpdateWindowAccentProperties_PatchAttribData(&data);
+        return SetWindowCompositionAttribute(hWnd, &data);
     }
     return SetWindowCompositionAttribute(hWnd, pData);
 }
@@ -11594,10 +11600,10 @@ DWORD Inject(BOOL bIsExplorer)
         if (global_rovi.dwBuildNumber >= 22572)
         {
             VnPatchIAT(hExplorer, "dwmapi.dll", "DwmUpdateThumbnailProperties", explorer_DwmUpdateThumbnailPropertiesHook);
-            if (!bClassicThemeMitigations)
-            {
-                VnPatchIAT(hExplorer, "user32.dll", "SetWindowCompositionAttribute", explorer_SetWindowCompositionAttribute);
-            }
+        }
+        if (!bClassicThemeMitigations && (global_rovi.dwBuildNumber >= 22572 || bTransparentTaskbar))
+        {
+            VnPatchIAT(hExplorer, "user32.dll", "SetWindowCompositionAttribute", (uintptr_t)explorer_SetWindowCompositionAttribute);
         }
         if (global_rovi.dwBuildNumber >= 26100)
         {
@@ -11697,6 +11703,10 @@ DWORD Inject(BOOL bIsExplorer)
         VnPatchIAT(hMyTaskbar, "user32.dll", "LoadMenuW", explorer_LoadMenuW);
         VnPatchIAT(hMyTaskbar, "user32.dll", "SendMessageW", explorer_SendMessageW);
         VnPatchIAT(hMyTaskbar, "user32.dll", "SetRect", explorer_SetRect);
+        if (bOldTaskbar >= 2 && bTransparentTaskbar && !bClassicThemeMitigations)
+        {
+            VnPatchIAT(hMyTaskbar, "user32.dll", "SetWindowCompositionAttribute", (uintptr_t)explorer_SetWindowCompositionAttribute);
+        }
         VnPatchIAT(hMyTaskbar, "user32.dll", "TrackPopupMenuEx", explorer_TrackPopupMenuExHook);
         VnPatchIAT(hMyTaskbar, "user32.dll", MAKEINTRESOURCEA(2005), explorer_SetChildWindowNoActivateHook);
 

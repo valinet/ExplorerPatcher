@@ -61,6 +61,8 @@
 ;"Virtualized_{D17F1E1A-5919-4427-8F89-A1A8503CA3EB}_AutoHideTaskbar"=dword:00000000
 ;s Taskbar_Windows10Section IsOldTaskbar
 [HKEY_CURRENT_USER\Software\ExplorerPatcher]
+;b %R:1056% *
+"TransparentTaskbar"=dword:00000000
 ;c 2 %R:1027% *
 ;x 0 %R:1028%
 ;x 1 %R:1029%
